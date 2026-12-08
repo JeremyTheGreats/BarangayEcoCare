@@ -46,7 +46,7 @@ Names, email addresses, and addresses are read-only in profile pages. Users can 
    DB_PASSWORD=
    ```
 
-5. Open [http://localhost/CapstoneProject/](http://localhost/CapstoneProject/) in a browser.
+5. Open [http://localhost/BarangayEcoCare/](http://localhost/CapstoneProject/) in a browser.
 6. Create a resident account from the signup page. An administrator must approve it before the resident can log in.
 
 The SQL file contains sample accounts. Their passwords are not documented here; use your own account setup for local development and do not use sample credentials in a live deployment.
@@ -58,11 +58,11 @@ Social sign-in requires provider application credentials. Add them to the root `
 ```dotenv
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
-GOOGLE_REDIRECT_URI=http://localhost/CapstoneProject/connection/google_callback.php
+GOOGLE_REDIRECT_URI=http://localhost/BarangayEcoCare/connection/google_callback.php
 
 FACEBOOK_APP_ID=
 FACEBOOK_APP_SECRET=
-FACEBOOK_REDIRECT_URI=http://localhost/CapstoneProject/connection/facebook_callback.php
+FACEBOOK_REDIRECT_URI=http://localhost/BarangayEcoCare/connection/facebook_callback.php
 ```
 
 Configure the same callback URLs in each provider's developer console. If the project runs at a different hostname or folder path, update the redirect URI values to match.
