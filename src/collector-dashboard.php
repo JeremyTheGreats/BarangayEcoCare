@@ -115,15 +115,18 @@ $notice = dashboard_notice();
                                         value="<?= (int) $s['schedule_id'] ?>"><button
                                         class="btn btn-primary btn-sm">On my way</button></form>
                                 <?php elseif ($s['status'] === 'in_progress'): ?>
-                                <form class="schedule-approval" action="dashboard-action.php" method="post">
+                                <form class="schedule-approval" action="dashboard-action.php" method="post" enctype="multipart/form-data">
                                     <?php dashboard_form_token(); ?><input type="hidden" name="action" value="approve_collection">
                                     <input type="hidden" name="section" value="v1"><input type="hidden" name="schedule_id" value="<?= (int) $s['schedule_id'] ?>">
                                     <input type="hidden" name="request_token" value="<?= e(bin2hex(random_bytes(32))) ?>">
+                                    <label class="schedule-qr-field"><span>Purok QR</span><input type="text" name="purok_qr_payload" required autocomplete="off" placeholder="Scan QR code, e.g. PUROK:100001"><small>QR ID must match the purok assigned to this collection.</small></label>
+                                    <button class="btn btn-sm" type="button" data-scan-purok-qr>Scan QR</button>
                                     <select name="grade_label" required aria-label="Purok grade">
                                         <option value="A">A - Excellent</option><option value="B">B - Good</option><option value="C">C - Needs improvement</option>
                                     </select>
                                     <input type="number" name="points_per_resident" min="1" max="1000" value="50" required aria-label="Points per resident">
                                     <input type="text" name="notes" maxlength="500" placeholder="Optional notes" aria-label="Optional grade notes">
+                                    <label class="schedule-evidence"><span>Photo evidence (required)</span><input type="file" name="evidence_photo" accept="image/jpeg,image/png,image/webp" capture="environment" required></label>
                                     <button class="btn btn-primary btn-sm">Approve</button>
                                 </form>
                                 <?php else: ?><span class="badge <?= $s['status'] === 'completed' ? 'b-done' : 'b-pending' ?>"><?= e(ucfirst($s['status'])) ?></span><?php endif; ?>
@@ -247,6 +250,14 @@ $notice = dashboard_notice();
             </div>
         </main>
     </div>
+    <dialog class="qr-scan-dialog" data-qr-dialog aria-labelledby="qr-dialog-title">
+        <div class="qr-scan-dialog-head"><h2 id="qr-dialog-title">Scan purok QR code</h2><button type="button" class="btn btn-sm" data-close-qr>Close</button></div>
+        <p class="muted">Allow camera access and point the camera at the purok QR code.</p>
+        <div id="purok-qr-reader" data-qr-reader></div>
+        <p class="muted" data-qr-message role="status">Starting camera…</p>
+    </dialog>
+    <script src="vendor/html5-qrcode.min.js"></script>
+    <script src="collector-qr-scan.js?v=2"></script>
     <script>
     const residentSelect = document.querySelector('select[name="resident_id"]');
     const areaInput = document.querySelector('input[name="area_purok"]');

@@ -24,6 +24,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !hash_equals((string)($_SESSION['cs
 }
 $action = (string)($_POST['action'] ?? '');
 $transactionStarted = false;
+$storedEvidenceFile = null;
 
 try {
     if ($action === 'submit_report' && $role === 'resident') {
@@ -125,22 +126,50 @@ try {
         $points = filter_var($_POST['points_per_resident'] ?? null, FILTER_VALIDATE_INT);
         $notes = trim((string)($_POST['notes'] ?? ''));
         $requestToken = (string)($_POST['request_token'] ?? '');
+        $qrPayload = trim((string)($_POST['purok_qr_payload'] ?? ''));
+        $qrArea = '';
+        if (preg_match('/^PUROK:(\d{6})$/i', $qrPayload, $qrMatch)) {
+            $barangayId = (int)$qrMatch[1];
+            $purokLookup = $conn->prepare('SELECT barangay_name FROM barangays WHERE barangay_id=? LIMIT 1');
+            $purokLookup->bind_param('i', $barangayId); $purokLookup->execute();
+            $qrArea = trim((string)($purokLookup->get_result()->fetch_assoc()['barangay_name'] ?? ''));
+        } else {
+            foreach (['ECOCARE-PUROK:', 'ECOCARE-PUROK|'] as $prefix) {
+                if (stripos($qrPayload, $prefix) === 0) {
+                    $qrPayload = trim(substr($qrPayload, strlen($prefix)));
+                    break;
+                }
+            }
+            // Keep compatibility with QR labels that contain the purok name directly.
+            $qrArea = $qrPayload;
+        }
         if ($scheduleId < 1 || !isset($gradeMap[$gradeKey]) || $points === false || $points < 1 || $points > 1000 ||
-            strlen($notes) > 500 || !preg_match('/^[a-f0-9]{64}$/', $requestToken)) {
-            $redirect('Choose a valid schedule, grade, point award, and notes.');
+            $qrArea === '' || strlen($qrArea) > 120 || strlen($notes) > 500 ||
+            !preg_match('/^[a-f0-9]{64}$/', $requestToken)) {
+            $redirect('Scan a valid purok QR code (for example, PUROK:100001), choose a grade and point award, and attach a photo.');
+        }
+        $evidence = $_FILES['evidence_photo'] ?? null;
+        if (!$evidence || $evidence['error'] !== UPLOAD_ERR_OK || $evidence['size'] > 5 * 1024 * 1024 || !is_uploaded_file($evidence['tmp_name'])) {
+            $redirect('Attach a valid photo evidence image smaller than 5 MB.');
+        }
+        $evidenceMime = (new finfo(FILEINFO_MIME_TYPE))->file($evidence['tmp_name']);
+        $evidenceExtensions = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
+        if (!isset($evidenceExtensions[$evidenceMime])) {
+            $redirect('Photo evidence must be a JPG, PNG, or WEBP image.');
         }
         $conn->begin_transaction(); $transactionStarted = true;
         $scheduleStmt = $conn->prepare('SELECT area_purok,status FROM collection_schedules WHERE schedule_id=? AND collector_id=? FOR UPDATE');
         $scheduleStmt->bind_param('ii', $scheduleId, $uid); $scheduleStmt->execute();
         $schedule = $scheduleStmt->get_result()->fetch_assoc();
         if (!$schedule || $schedule['status'] !== 'in_progress') throw new RuntimeException('Start this assigned collection with “On my way” before approving it.');
+        $area = trim((string)$schedule['area_purok']);
+        if (strcasecmp($qrArea, $area) !== 0) throw new RuntimeException('The scanned QR code does not match the purok assigned to this route.');
         $duplicate = $conn->prepare('SELECT grade_id FROM purok_grades WHERE request_token=? LIMIT 1 FOR UPDATE');
         $duplicate->bind_param('s', $requestToken); $duplicate->execute();
         if ($duplicate->get_result()->fetch_assoc()) {
             $conn->rollback(); $transactionStarted = false;
             $redirect('This collection grade was already submitted.');
         }
-        $area = (string)$schedule['area_purok'];
         $residentsStmt = $conn->prepare("SELECT ID FROM users WHERE LOWER(role)='resident' AND LOWER(status)='active' AND LOWER(TRIM(address))=LOWER(TRIM(?)) ORDER BY ID FOR UPDATE");
         $residentsStmt->bind_param('s', $area); $residentsStmt->execute();
         $gradeResidents = $residentsStmt->get_result()->fetch_all(MYSQLI_ASSOC);
@@ -150,6 +179,14 @@ try {
         $gradeInsert->bind_param('issiiss', $uid, $area, $gradeLabel, $points, $residentCount, $notes, $requestToken);
         $gradeInsert->execute();
         $gradeId = (int)$conn->insert_id;
+        $evidenceDirectory = __DIR__ . '/../uploads/purok-grades';
+        if (!is_dir($evidenceDirectory) && !mkdir($evidenceDirectory, 0755, true)) throw new RuntimeException('Could not prepare the evidence upload directory.');
+        $evidenceFilename = bin2hex(random_bytes(16)) . '.' . $evidenceExtensions[$evidenceMime];
+        $storedEvidenceFile = $evidenceDirectory . '/' . $evidenceFilename;
+        if (!move_uploaded_file($evidence['tmp_name'], $storedEvidenceFile)) throw new RuntimeException('Could not store the photo evidence. Please try again.');
+        $evidencePath = 'uploads/purok-grades/' . $evidenceFilename;
+        $evidenceUpdate = $conn->prepare('UPDATE purok_grades SET photo_path=? WHERE grade_id=?');
+        $evidenceUpdate->bind_param('si', $evidencePath, $gradeId); $evidenceUpdate->execute();
         $remarks = 'Purok grade ' . $gradeLabel . ' for ' . $area;
         $pointInsert = $conn->prepare('INSERT INTO point_transactions (user_id,purok_grade_id,points_delta,remarks) VALUES (?,?,?,?)');
         $notificationInsert = $conn->prepare('INSERT INTO resident_notifications (user_id,collector_id,area_purok,purok_grade_id,notification_type,title,message,event_key) VALUES (?,?,?,?,?,?,?,?)');
@@ -168,6 +205,7 @@ try {
         $complete->bind_param('ii', $scheduleId, $uid); $complete->execute();
         if ($complete->affected_rows !== 1) throw new RuntimeException('The collection could not be approved. Reload and try again.');
         $conn->commit(); $transactionStarted = false;
+        $storedEvidenceFile = null;
         $redirect('Collection approved and ' . $gradeLabel . ' recorded for ' . $area . '. ' . $residentCount . ' residents each received ' . $points . ' points.');
     }
 
@@ -417,6 +455,9 @@ try {
         } catch (Throwable $rollbackException) {
             error_log('EcoCare dashboard transaction rollback failed: ' . $rollbackException->getMessage());
         }
+    }
+    if ($storedEvidenceFile !== null && is_file($storedEvidenceFile)) {
+        @unlink($storedEvidenceFile);
     }
     if ($exception instanceof mysqli_sql_exception && $exception->getCode() === 1062) {
         $redirect('This action was already submitted. Reload the page and try again.');

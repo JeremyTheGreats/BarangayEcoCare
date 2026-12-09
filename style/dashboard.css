@@ -482,9 +482,10 @@ html:not(.aos-ready) [data-aos] {
   display: flex;
   align-items: center;
   justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 8px;
-  flex: 1 1 620px;
-  max-width: 760px;
+  flex: 1 1 720px;
+  max-width: 880px;
 }
 
 .schedule-approval select,
@@ -501,6 +502,34 @@ html:not(.aos-ready) [data-aos] {
 .schedule-approval select { flex: 1.3; }
 .schedule-approval input[type="number"] { width: 120px; }
 .schedule-approval input[type="text"] { flex: 1; }
+
+.schedule-approval .schedule-qr-field,
+.schedule-approval .schedule-evidence {
+  display: grid;
+  flex: 1 1 100%;
+  gap: 5px;
+  color: var(--muted);
+  font-size: .78rem;
+}
+
+.schedule-approval .schedule-evidence input { width: 100%; }
+
+.qr-scan-dialog {
+  width: min(520px, calc(100vw - 32px));
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--text);
+}
+
+.qr-scan-dialog::backdrop { background: rgb(0 0 0 / 72%); }
+.qr-scan-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.qr-scan-dialog-head h2 { margin: 0; }
+.qr-scan-dialog #purok-qr-reader { width: 100%; overflow: hidden; border-radius: 10px; background: #000; }
+.qr-scan-dialog #purok-qr-reader video { display: block; width: 100%; max-height: 55vh; object-fit: cover; }
+.qr-scan-dialog #purok-qr-reader img { display: none !important; }
+.qr-scan-dialog [data-qr-message] { margin-bottom: 0; }
 
 .rows select {
   background: var(--input);

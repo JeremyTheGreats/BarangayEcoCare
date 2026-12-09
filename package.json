@@ -1,0 +1,25 @@
+{
+  "name": "capstoneproject",
+  "version": "1.0.0",
+  "description": "BarangayEcoCare is a web-based waste reporting and community eco-care system for residents, waste collectors, barangay officials, and administrators. It provides a shared place to submit waste concerns, record collection and segregation activity, manage reward points, and track community progress.",
+  "main": "aos-init.js",
+  "scripts": {
+    "dev": "start http://localhost/CapstoneProject/",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/JeremyTheGreats/BarangayEcoCare.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/JeremyTheGreats/BarangayEcoCare/issues"
+  },
+  "homepage": "https://github.com/JeremyTheGreats/BarangayEcoCare#readme",
+  "dependencies": {
+    "html5-qrcode": "^2.3.9"
+  }
+}

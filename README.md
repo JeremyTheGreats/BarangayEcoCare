@@ -6,12 +6,12 @@ BarangayEcoCare is a web-based waste reporting and community eco-care system for
 
 - **Resident accounts:** Register with an email and password or use Google/Facebook sign-in. New accounts wait for administrator approval.
 - **Waste reports:** Residents submit a concern, location, description, and optional photo. Officials and administrators update report status and can award points when resolving a report.
-- **Collection schedules:** Officials and administrators create schedules for a purok, choose a waste type, and optionally assign a collector. Collectors can mark assigned schedules complete.
+- **Collection schedules:** Officials and administrators create schedules for a purok, choose a waste type, and optionally assign a collector. Collectors start a route with “On my way” and approve it with a purok grade after collection.
 - **Segregation observations:** Collectors record bin checks for an active resident. The area field fills from the resident's saved address. Officials and administrators review observations and can award points when approving them.
 - **Points and rewards:** Residents see their points and transaction history, request available rewards, and track request status. Staff can approve a request or cancel it and refund its points.
 - **Account administration:** Administrators review accounts, assign roles, and activate or deactivate accounts.
 - **Staff account creation:** Administrators can create active collector and official accounts with hashed local passwords.
-- **Purok-wide grading:** Collectors grade an assigned purok and award the same point amount to every active resident whose saved address matches that purok. Grade events and resident ledger transactions are stored separately and linked.
+- **Purok-wide grading:** Collectors scan the purok QR code, submit a grade and photo evidence, and award the same point amount to every active resident whose saved address matches that route. Grade events and resident ledger transactions are stored separately and linked. QR labels use the registered barangay ID format `PUROK:100001` through `PUROK:100015`.
 - **Resident notifications:** Collectors can notify a whole assigned purok about collection arrival or schedule changes, or send a report update to the report's resident. Residents see unread/read alerts for collector messages, purok grades, and point awards.
 - **Community leaderboard:** Dashboards show the five highest performing areas based on approved observations and the share of bins sorted correctly.
 
@@ -56,7 +56,7 @@ The SQL file contains sample accounts. Their passwords are not documented here; 
 
 ### Updating an existing database
 
-If `ecocare` is already installed, run [`database/migrations/2026_12_purok_grading_notifications.sql`](database/migrations/2026_12_purok_grading_notifications.sql) once in phpMyAdmin before using the new grading and notification features. It adds the grade and notification tables and a nullable grade reference to `point_transactions`; it leaves the `users` table unchanged.
+If `ecocare` is already installed, run [`database/migrations/2026_12_purok_grading_notifications.sql`](database/migrations/2026_12_purok_grading_notifications.sql) once, followed by [`database/migrations/2026_12_collector_purok_grade_evidence.sql`](database/migrations/2026_12_collector_purok_grade_evidence.sql), in phpMyAdmin before using grading and notifications. The second migration adds the nullable grade evidence photo path; both migrations leave the `users` table unchanged.
 
 ## Google and Facebook sign-in
 

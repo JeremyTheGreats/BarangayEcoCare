@@ -39,16 +39,21 @@ CREATE TABLE `barangays` (
 --
 
 INSERT INTO `barangays` (`barangay_id`, `barangay_name`, `zone_label`, `created_at`) VALUES
-(1, 'Purok 1 - Sampaguita', 'Zone 1', '2026-12-08 16:18:10'),
-(2, 'Purok 2 - Rosal', 'Zone 1', '2026-12-08 16:18:10'),
-(3, 'Purok 3 - Gumamela', 'Zone 1', '2026-12-08 16:18:10'),
-(4, 'Purok 4 - Santan', 'Zone 2', '2026-12-08 16:18:10'),
-(5, 'Purok 5 - Camia', 'Zone 2', '2026-12-08 16:18:10'),
-(6, 'Purok 6 - Orchids', 'Zone 2', '2026-12-08 16:18:10'),
-(7, 'Purok 7 - Jasmin', 'Zone 3', '2026-12-08 16:18:10'),
-(8, 'Purok 8 - Bougainvillea', 'Zone 3', '2026-12-08 16:18:10'),
-(9, 'Purok 9 - Sunflower', 'Zone 4', '2026-12-08 16:18:10'),
-(10, 'Purok 10 - Calachuchi', 'Zone 4', '2026-12-08 16:18:10');
+(100001, 'Purok 1 - Sampaguita', 'Zone 1', '2026-12-08 16:18:10'),
+(100002, 'Purok 2 - Rosal', 'Zone 1', '2026-12-08 16:18:10'),
+(100003, 'Purok 3 - Gumamela', 'Zone 1', '2026-12-08 16:18:10'),
+(100004, 'Purok 4 - Santan', 'Zone 2', '2026-12-08 16:18:10'),
+(100005, 'Purok 5 - Camia', 'Zone 2', '2026-12-08 16:18:10'),
+(100006, 'Purok 6 - Orchids', 'Zone 2', '2026-12-08 16:18:10'),
+(100007, 'Purok 7 - Jasmin', 'Zone 3', '2026-12-08 16:18:10'),
+(100008, 'Purok 8 - Bougainvillea', 'Zone 3', '2026-12-08 16:18:10'),
+(100009, 'Purok 9 - Sunflower', 'Zone 3', '2026-12-08 16:18:10'),
+(100010, 'Purok 10 - Calachuchi', 'Zone 4', '2026-12-08 16:18:10'),
+(100011, 'Purok 11 - Cattleya', 'Zone 4', '2026-12-08 16:18:10'),
+(100012, 'Purok 12 - Dahlia', 'Zone 4', '2026-12-08 16:18:10'),
+(100013, 'Purok 13 - Marigold', 'Zone 5', '2026-12-08 16:18:10'),
+(100014, 'Purok 14 - Hibiscus', 'Zone 5', '2026-12-08 16:18:10'),
+(100015, 'Purok 15 - Magnolia', 'Zone 5', '2026-12-08 16:18:10');
 
 -- --------------------------------------------------------
 
@@ -319,7 +324,7 @@ ALTER TABLE `waste_reports`
 -- AUTO_INCREMENT for table `barangays`
 --
 ALTER TABLE `barangays`
-  MODIFY `barangay_id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=11;
+  MODIFY `barangay_id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=100016;
 
 --
 -- AUTO_INCREMENT for table `collection_schedules`
@@ -409,6 +414,7 @@ CREATE TABLE `purok_grades` (
   `points_per_resident` int(11) NOT NULL,
   `resident_count` int(11) NOT NULL,
   `notes` varchar(500) NOT NULL DEFAULT '',
+  `photo_path` varchar(255) DEFAULT NULL,
   `request_token` char(64) NOT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`grade_id`),

@@ -26,6 +26,7 @@ $reports = $conn->query("SELECT wr.*,u.fname,u.lname FROM waste_reports wr JOIN 
 $claims = $conn->query("SELECT rc.claim_id,rc.points_spent,rc.status,rc.claimed_at,u.fname,u.lname,r.reward_name FROM reward_claims rc JOIN users u ON u.ID=rc.user_id JOIN rewards r ON r.reward_id=rc.reward_id ORDER BY FIELD(rc.status,'pending','claimed','cancelled'),rc.claimed_at DESC")->fetch_all(MYSQLI_ASSOC);
 $schedules = $conn->query('SELECT cs.*,u.fname,u.lname FROM collection_schedules cs LEFT JOIN users u ON u.ID=cs.collector_id ORDER BY cs.schedule_date DESC LIMIT 50')->fetch_all(MYSQLI_ASSOC);
 $observations = $conn->query("SELECT o.*,c.fname collector_fname,c.lname collector_lname,r.fname resident_fname,r.lname resident_lname FROM segregation_observations o JOIN users c ON c.ID=o.collector_id JOIN users r ON r.ID=o.resident_id ORDER BY o.created_at DESC LIMIT 50")->fetch_all(MYSQLI_ASSOC);
+$purokGrades = $conn->query('SELECT pg.*,u.fname collector_fname,u.lname collector_lname FROM purok_grades pg JOIN users u ON u.ID=pg.collector_id ORDER BY pg.created_at DESC LIMIT 50')->fetch_all(MYSQLI_ASSOC);
 $collectors = $conn->query("SELECT ID,fname,lname FROM users WHERE LOWER(role)='collector' AND LOWER(status)='active' ORDER BY fname")->fetch_all(MYSQLI_ASSOC);
 $stats = $conn->query("SELECT COUNT(*) total,SUM(status='pending') pending,SUM(status='resolved') resolved FROM waste_reports")->fetch_assoc();
 $notice = dashboard_notice();
@@ -219,6 +220,20 @@ $purokLeaderboard = dashboard_purok_leaderboard();
                                         </form>
                                     <?php else: ?><span><?= e(ucfirst($o['status'])) ?></span><?php endif; ?>
                                 </li><?php endforeach; ?>
+                        </ul>
+                    </article>
+                    <article class="card" style="margin-top:var(--gap)">
+                        <h2>Collector purok grade evidence</h2>
+                        <ul class="rows"><?php if (!$purokGrades): ?>
+                            <li><span class="muted">No purok grades have been recorded yet.</span></li>
+                            <?php else: foreach ($purokGrades as $grade): ?>
+                            <li>
+                                <div><strong><?= e($grade['area_purok']) ?> · <?= e($grade['grade_label']) ?></strong>
+                                    <small>By <?= e($grade['collector_fname'] . ' ' . $grade['collector_lname']) ?> · <?= e(date('M j, Y g:i A', strtotime($grade['created_at']))) ?> · <?= (int) $grade['resident_count'] ?> residents received <?= (int) $grade['points_per_resident'] ?> points each</small>
+                                    <?php if ($grade['notes'] !== ''): ?><small><?= e($grade['notes']) ?></small><?php endif; ?>
+                                    <?php if (!empty($grade['photo_path'])): ?><small><a href="../<?= e($grade['photo_path']) ?>" target="_blank" rel="noopener">View photo evidence</a></small><?php endif; ?>
+                                </div>
+                            </li><?php endforeach; endif; ?>
                         </ul>
                     </article>
                 </section>

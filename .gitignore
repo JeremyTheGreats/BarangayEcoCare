@@ -5,6 +5,9 @@ config/secrets.ini
 uploads/reports/*
 !uploads/reports/.htaccess
 !uploads/reports/index.html
+uploads/purok-grades/*
+!uploads/purok-grades/.htaccess
+!uploads/purok-grades/index.html
 
 # Editor / OS junk
 .DS_Store
