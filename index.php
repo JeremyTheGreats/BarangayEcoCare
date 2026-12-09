@@ -1,3 +1,15 @@
+<?php
+session_start();
+$role = strtolower((string)($_SESSION['User_role'] ?? ''));
+$dashboardRoutes = [
+    'resident' => 'src/resident-dashboard.php',
+    'collector' => 'src/collector-dashboard.php',
+    'official' => 'src/official-dashboard.php',
+    'admin' => 'src/admin-dashboard.php',
+];
+$dashboardUrl = $dashboardRoutes[$role] ?? null;
+$isLoggedIn = !empty($_SESSION['User_id']) && $dashboardUrl !== null;
+?>
 <!DOCTYPE html>
 <html lang="en">
 
@@ -16,19 +28,34 @@
     <link rel="stylesheet" href="style/landing.css">
 </head>
 
+<style>
+    .wrap a {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+    }
+</style>
+
 <body>
 
 
     <header class="site-header" data-aos="fade-up">
         <div class="wrap">
-            <a href="#top" class="logo">Barangay<b>EcoCare</b></a>
+            <a href="#top" class="logo brand-logo"><img src="images/spark.png" alt="">EcoCare<b>Barangay</b></a>
             <input type="checkbox" id="nav-toggle" class="nav-toggle" aria-label="Toggle menu">
             <label for="nav-toggle" class="nav-burger" aria-hidden="true">☰</label>
             <nav class="site-nav" aria-label="Main">
                 <a href="#top">Home</a><a href="#features">Features</a><a href="#schedule">Schedule</a>
                 <a href="#rewards">Rewards</a><a href="#leaderboard">Leaderboard</a>
                 <a href="#how">How it works</a><a href="#roles">Who it's for</a>
-                <a href="src/login.php" class="btn btn-primary btn-sm">Log In</a>
+                <?php if ($isLoggedIn): ?>
+                <a href="<?= htmlspecialchars($dashboardUrl, ENT_QUOTES, 'UTF-8') ?>"
+                    class="btn btn-primary btn-sm">Dashboard</a>
+                <a href="src/logout.php" class="btn btn-sm">Log out</a>
+                <?php else: ?>
+                <a href="src/login.php" class="btn btn-primary btn-sm">Log in</a>
+                <a href="src/signup.php" class="btn btn-sm">Sign up</a>
+                <?php endif; ?>
             </nav>
         </div>
     </header>
@@ -42,7 +69,8 @@
                         barangay clean and green through proper waste segregation, reporting, monitoring, and rewards.
                     </p>
                     <div class="actions">
-                        <a href="src/signup.php" class="btn btn-primary">Get started</a>
+                        <a href="<?= $isLoggedIn ? htmlspecialchars($dashboardUrl, ENT_QUOTES, 'UTF-8') : 'src/signup.php' ?>"
+                            class="btn btn-primary"><?= $isLoggedIn ? 'Open your dashboard' : 'Get started' ?></a>
                         <a href="#how" class="btn">See how it works</a>
                     </div>
                 </div>
@@ -208,7 +236,7 @@
         <section class="section alt" id="roles" data-aos="zoom-out">
             <div class="wrap">
                 <h2>Built for every role</h2>
-                <p class="sub">Choose your role when you log in.</p>
+                <p class="sub">Sign in to your account, or register as a resident to get started.</p>
                 <div class="grid g3">
                     <article class="card">
 
@@ -232,7 +260,7 @@
     </main>
 
     <footer class="site-footer">
-        <span class="logo">Barangay<b>EcoCare</b></span>
+        <span class="logo brand-logo"><img src="images/spark.png" alt="">Barangay<b>EcoCare</b></span>
         <p>Clean Barangay · Green Future</p>
         <p style="margin-top:22px">© 2026 BarangayEcoCare. All rights reserved.</p>
     </footer>

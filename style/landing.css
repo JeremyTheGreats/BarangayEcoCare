@@ -265,7 +265,7 @@
 
 .site-footer .logo {
   color: #fff;
-  display: block;
+  display: inline-flex;
   margin-bottom: 4px;
 }
 

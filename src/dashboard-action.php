@@ -67,7 +67,7 @@ try {
         $proper = (int)($_POST['proper_bins'] ?? -1); $total = (int)($_POST['total_bins'] ?? 0);
         $notes = trim((string)($_POST['notes'] ?? ''));
         if ($area === '' || $total < 1 || $proper < 0 || $proper > $total) $redirect('The selected resident needs an address, and the bin counts must be valid.');
-        $photoPath = null;
+            $photoPath = null;
         if (isset($_FILES['photo']) && $_FILES['photo']['error'] !== UPLOAD_ERR_NO_FILE) {
             if ($_FILES['photo']['error'] !== UPLOAD_ERR_OK || $_FILES['photo']['size'] > 5 * 1024 * 1024) $redirect('Photo upload failed. Choose an image smaller than 5 MB.');
             $mime = (new finfo(FILEINFO_MIME_TYPE))->file($_FILES['photo']['tmp_name']);
@@ -85,21 +85,178 @@ try {
         $redirect('Segregation observation sent for review.');
     }
 
+    if ($action === 'collector_on_my_way' && $role === 'collector') {
+        $scheduleId = (int)($_POST['schedule_id'] ?? 0);
+        if ($scheduleId < 1) $redirect('Choose a valid collection schedule.');
+        $conn->begin_transaction();
+        $transactionStarted = true;
+        $scheduleStmt = $conn->prepare('SELECT area_purok,status FROM collection_schedules WHERE schedule_id=? AND collector_id=? FOR UPDATE');
+        $scheduleStmt->bind_param('ii', $scheduleId, $uid); $scheduleStmt->execute();
+        $schedule = $scheduleStmt->get_result()->fetch_assoc();
+        if (!$schedule || $schedule['status'] !== 'scheduled') throw new RuntimeException('This schedule is not available to start.');
+        $area = (string)$schedule['area_purok'];
+        $residentsStmt = $conn->prepare("SELECT ID FROM users WHERE LOWER(role)='resident' AND LOWER(status)='active' AND LOWER(TRIM(address))=LOWER(TRIM(?)) ORDER BY ID FOR UPDATE");
+        $residentsStmt->bind_param('s', $area); $residentsStmt->execute();
+        $recipients = $residentsStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $update = $conn->prepare("UPDATE collection_schedules SET status='in_progress' WHERE schedule_id=? AND collector_id=? AND status='scheduled'");
+        $update->bind_param('ii', $scheduleId, $uid); $update->execute();
+        if ($update->affected_rows !== 1) throw new RuntimeException('This schedule could not be started. Reload and try again.');
+        $eventKey = hash('sha256', 'schedule-on-way:' . $scheduleId);
+        $notificationType = 'collection_arrival';
+        $title = 'Collector is on the way';
+        $message = 'Collection for ' . $area . ' is underway. Please prepare your garbage for pickup.';
+        if ($recipients) {
+            $gradeId = null;
+            $insert = $conn->prepare('INSERT INTO resident_notifications (user_id,collector_id,area_purok,purok_grade_id,notification_type,title,message,event_key) VALUES (?,?,?,?,?,?,?,?)');
+            foreach ($recipients as $recipient) {
+                $residentId = (int)$recipient['ID'];
+                $insert->bind_param('iisissss', $residentId, $uid, $area, $gradeId, $notificationType, $title, $message, $eventKey);
+                $insert->execute();
+            }
+        }
+        $conn->commit(); $transactionStarted = false;
+        $redirect('You are on your way to ' . $area . '. ' . count($recipients) . ' residents notified.');
+    }
+
+    if ($action === 'approve_collection' && $role === 'collector') {
+        $scheduleId = (int)($_POST['schedule_id'] ?? 0);
+        $gradeMap = ['A' => 'A - Excellent', 'B' => 'B - Good', 'C' => 'C - Needs improvement'];
+        $gradeKey = (string)($_POST['grade_label'] ?? '');
+        $points = filter_var($_POST['points_per_resident'] ?? null, FILTER_VALIDATE_INT);
+        $notes = trim((string)($_POST['notes'] ?? ''));
+        $requestToken = (string)($_POST['request_token'] ?? '');
+        if ($scheduleId < 1 || !isset($gradeMap[$gradeKey]) || $points === false || $points < 1 || $points > 1000 ||
+            strlen($notes) > 500 || !preg_match('/^[a-f0-9]{64}$/', $requestToken)) {
+            $redirect('Choose a valid schedule, grade, point award, and notes.');
+        }
+        $conn->begin_transaction(); $transactionStarted = true;
+        $scheduleStmt = $conn->prepare('SELECT area_purok,status FROM collection_schedules WHERE schedule_id=? AND collector_id=? FOR UPDATE');
+        $scheduleStmt->bind_param('ii', $scheduleId, $uid); $scheduleStmt->execute();
+        $schedule = $scheduleStmt->get_result()->fetch_assoc();
+        if (!$schedule || $schedule['status'] !== 'in_progress') throw new RuntimeException('Start this assigned collection with “On my way” before approving it.');
+        $duplicate = $conn->prepare('SELECT grade_id FROM purok_grades WHERE request_token=? LIMIT 1 FOR UPDATE');
+        $duplicate->bind_param('s', $requestToken); $duplicate->execute();
+        if ($duplicate->get_result()->fetch_assoc()) {
+            $conn->rollback(); $transactionStarted = false;
+            $redirect('This collection grade was already submitted.');
+        }
+        $area = (string)$schedule['area_purok'];
+        $residentsStmt = $conn->prepare("SELECT ID FROM users WHERE LOWER(role)='resident' AND LOWER(status)='active' AND LOWER(TRIM(address))=LOWER(TRIM(?)) ORDER BY ID FOR UPDATE");
+        $residentsStmt->bind_param('s', $area); $residentsStmt->execute();
+        $gradeResidents = $residentsStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $gradeLabel = $gradeMap[$gradeKey];
+        $residentCount = count($gradeResidents);
+        $gradeInsert = $conn->prepare('INSERT INTO purok_grades (collector_id,area_purok,grade_label,points_per_resident,resident_count,notes,request_token) VALUES (?,?,?,?,?,?,?)');
+        $gradeInsert->bind_param('issiiss', $uid, $area, $gradeLabel, $points, $residentCount, $notes, $requestToken);
+        $gradeInsert->execute();
+        $gradeId = (int)$conn->insert_id;
+        $remarks = 'Purok grade ' . $gradeLabel . ' for ' . $area;
+        $pointInsert = $conn->prepare('INSERT INTO point_transactions (user_id,purok_grade_id,points_delta,remarks) VALUES (?,?,?,?)');
+        $notificationInsert = $conn->prepare('INSERT INTO resident_notifications (user_id,collector_id,area_purok,purok_grade_id,notification_type,title,message,event_key) VALUES (?,?,?,?,?,?,?,?)');
+        $notificationType = 'purok_grade';
+        $notificationTitle = 'Collection complete: your purok was graded';
+        $notificationMessage = 'Collection for ' . $area . ' is complete. Your purok received grade ' . $gradeLabel . '; you earned ' . $points . ' points.';
+        $eventKey = hash('sha256', 'purok-grade:' . $gradeId);
+
+        foreach ($gradeResidents as $gradeResident) {
+            $residentId = (int)$gradeResident['ID'];
+            $pointInsert->bind_param('iiis', $residentId, $gradeId, $points, $remarks); $pointInsert->execute();
+            $notificationInsert->bind_param('iisissss', $residentId, $uid, $area, $gradeId, $notificationType, $notificationTitle, $notificationMessage, $eventKey);
+            $notificationInsert->execute();
+        }
+        $complete = $conn->prepare("UPDATE collection_schedules SET status='completed' WHERE schedule_id=? AND collector_id=? AND status='in_progress'");
+        $complete->bind_param('ii', $scheduleId, $uid); $complete->execute();
+        if ($complete->affected_rows !== 1) throw new RuntimeException('The collection could not be approved. Reload and try again.');
+        $conn->commit(); $transactionStarted = false;
+        $redirect('Collection approved and ' . $gradeLabel . ' recorded for ' . $area . '. ' . $residentCount . ' residents each received ' . $points . ' points.');
+    }
+
+    if ($action === 'send_resident_notification' && $role === 'collector') {
+        $area = trim((string)($_POST['area_purok'] ?? ''));
+        $type = (string)($_POST['notification_type'] ?? '');
+        $message = trim((string)($_POST['message'] ?? ''));
+        $reportId = (int)($_POST['report_id'] ?? 0);
+        $requestToken = (string)($_POST['request_token'] ?? '');
+        $typeMap = [
+            'collection_arrival' => 'Collection arrival',
+            'schedule_update' => 'Collection schedule update',
+            'report_update' => 'Waste report update',
+        ];
+        if ($area === '' || !isset($typeMap[$type]) || $message === '' || strlen($message) > 1000 ||
+            ($type === 'report_update' && $reportId < 1) || ($reportId > 0 && $type !== 'report_update') ||
+            !preg_match('/^[a-f0-9]{64}$/', $requestToken)) {
+            $redirect('Choose a valid message type and purok, and enter a message of up to 1000 characters.');
+        }
+
+        $eventKey = hash('sha256', 'collector-notification:' . $requestToken);
+        $conn->begin_transaction();
+        $transactionStarted = true;
+        $assigned = $conn->prepare("SELECT schedule_id FROM collection_schedules WHERE collector_id=? AND LOWER(TRIM(area_purok))=LOWER(TRIM(?)) AND status<>'cancelled' LIMIT 1 FOR UPDATE");
+        $assigned->bind_param('is', $uid, $area); $assigned->execute();
+        if (!$assigned->get_result()->fetch_assoc()) throw new RuntimeException('You can only notify residents in a purok assigned to your collection schedule.');
+
+        $duplicate = $conn->prepare('SELECT notification_id FROM resident_notifications WHERE event_key=? LIMIT 1 FOR UPDATE');
+        $duplicate->bind_param('s', $eventKey); $duplicate->execute();
+        if ($duplicate->get_result()->fetch_assoc()) {
+            $conn->rollback(); $transactionStarted = false;
+            $redirect('This notification was already sent.');
+        }
+
+        if ($reportId > 0) {
+            $recipientStmt = $conn->prepare("SELECT u.ID FROM waste_reports wr JOIN users u ON u.ID=wr.user_id WHERE wr.report_id=? AND LOWER(u.role)='resident' AND LOWER(u.status)='active' AND LOWER(TRIM(u.address))=LOWER(TRIM(?)) FOR UPDATE");
+            $recipientStmt->bind_param('is', $reportId, $area); $recipientStmt->execute();
+            $notificationRecipients = $recipientStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        } else {
+            $recipientStmt = $conn->prepare("SELECT ID FROM users WHERE LOWER(role)='resident' AND LOWER(status)='active' AND LOWER(TRIM(address))=LOWER(TRIM(?)) ORDER BY ID FOR UPDATE");
+            $recipientStmt->bind_param('s', $area); $recipientStmt->execute();
+            $notificationRecipients = $recipientStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        }
+        if (!$notificationRecipients) throw new RuntimeException($reportId > 0 ? 'That report was not found in the selected purok.' : 'No active residents were found in the selected purok.');
+
+        $title = $typeMap[$type];
+        $gradeId = null;
+        $notificationReportId = $reportId > 0 ? $reportId : null;
+        $notificationInsert = $conn->prepare('INSERT INTO resident_notifications (user_id,collector_id,area_purok,report_id,purok_grade_id,notification_type,title,message,event_key) VALUES (?,?,?,?,?,?,?,?,?)');
+        foreach ($notificationRecipients as $recipient) {
+            $recipientId = (int)$recipient['ID'];
+            $notificationInsert->bind_param('iisiissss', $recipientId, $uid, $area, $notificationReportId, $gradeId, $type, $title, $message, $eventKey);
+            $notificationInsert->execute();
+        }
+        $conn->commit();
+        $transactionStarted = false;
+        $redirect('Notification sent to ' . count($notificationRecipients) . (count($notificationRecipients) === 1 ? ' resident.' : ' residents.') . ' in ' . $area . '.');
+    }
+
+    if ($action === 'mark_notification_read' && $role === 'resident') {
+        $notificationId = (int)($_POST['notification_id'] ?? 0);
+        if ($notificationId < 1) $redirect('Notification not found.');
+        $stmt = $conn->prepare('UPDATE resident_notifications SET read_at=COALESCE(read_at,CURRENT_TIMESTAMP) WHERE notification_id=? AND user_id=?');
+        $stmt->bind_param('ii', $notificationId, $uid); $stmt->execute();
+        $redirect('Notification marked as read.');
+    }
+
     if ($action === 'observation_status' && in_array($role, ['official','admin'], true)) {
         $observationId = (int)($_POST['observation_id'] ?? 0);
         $status = (string)($_POST['status'] ?? '');
         $points = max(0, min(1000, (int)($_POST['points'] ?? 0)));
         if (!in_array($status, ['approved','rejected'], true)) $redirect('Invalid observation status.');
-        $conn->begin_transaction();
-        $transactionStarted = true;
-        $stmt = $conn->prepare('SELECT resident_id,area_purok,proper_bins,total_bins,status FROM segregation_observations WHERE observation_id=? FOR UPDATE');
-        $stmt->bind_param('i',$observationId);$stmt->execute();$observation=$stmt->get_result()->fetch_assoc();
+            $conn->begin_transaction();
+            $transactionStarted = true;
+            $stmt = $conn->prepare('SELECT resident_id,area_purok,proper_bins,total_bins,status FROM segregation_observations WHERE observation_id=? FOR UPDATE');
+            $stmt->bind_param('i',$observationId);$stmt->execute();$observation=$stmt->get_result()->fetch_assoc();
         if (!$observation || $observation['status'] !== 'pending') throw new RuntimeException('This observation has already been reviewed.');
-        $upd=$conn->prepare('UPDATE segregation_observations SET status=? WHERE observation_id=?');$upd->bind_param('si',$status,$observationId);$upd->execute();
+            $upd=$conn->prepare('UPDATE segregation_observations SET status=? WHERE observation_id=?');$upd->bind_param('si',$status,$observationId);$upd->execute();
         if ($status==='approved' && $points>0) {
             $remarks='Verified segregation observation, '.$observation['area_purok'].' ('.$observation['proper_bins'].'/'.$observation['total_bins'].' bins)';
             $tx=$conn->prepare('INSERT INTO point_transactions (user_id,points_delta,remarks) VALUES (?,?,?)');
             $tx->bind_param('iis',$observation['resident_id'],$points,$remarks);$tx->execute();
+            $notificationType = 'points_awarded';
+            $notificationTitle = 'Segregation points awarded';
+            $notificationMessage = 'Your segregation observation for ' . $observation['area_purok'] . ' was approved. You earned ' . $points . ' points.';
+            $eventKey = hash('sha256', 'observation-points:' . $observationId);
+            $notification = $conn->prepare('INSERT INTO resident_notifications (user_id,area_purok,notification_type,title,message,event_key) VALUES (?,?,?,?,?,?)');
+            $notification->bind_param('isssss', $observation['resident_id'], $observation['area_purok'], $notificationType, $notificationTitle, $notificationMessage, $eventKey);
+            $notification->execute();
         }
         $conn->commit();
         $transactionStarted = false;
@@ -114,23 +271,25 @@ try {
         $userLock->bind_param('i', $uid); $userLock->execute();
         $lockedUser = $userLock->get_result()->fetch_assoc();
         $userLock->close();
-        if (!$lockedUser) throw new RuntimeException('Resident account not found.');
-        $rewardStmt = $conn->prepare('SELECT reward_name, points_required, stock_qty FROM rewards WHERE reward_id=? AND is_active=1 FOR UPDATE');
-        $rewardStmt->bind_param('i', $rewardId); $rewardStmt->execute();
-        $reward = $rewardStmt->get_result()->fetch_assoc();
+        if (!$lockedUser) 
+            throw new RuntimeException('Resident account not found.');
+            $rewardStmt = $conn->prepare('SELECT reward_name, points_required, stock_qty FROM rewards WHERE reward_id=? AND is_active=1 FOR UPDATE');
+            $rewardStmt->bind_param('i', $rewardId); $rewardStmt->execute();
+            $reward = $rewardStmt->get_result()->fetch_assoc();
+
         if (!$reward || (int)$reward['stock_qty'] < 1) throw new RuntimeException('This reward is unavailable.');
-        $balStmt = $conn->prepare('SELECT COALESCE(SUM(points_delta),0) AS balance FROM point_transactions WHERE user_id=?');
-        $balStmt->bind_param('i', $uid); $balStmt->execute();
-        $balance = (int)$balStmt->get_result()->fetch_assoc()['balance'];
-        $cost = (int)$reward['points_required'];
+            $balStmt = $conn->prepare('SELECT COALESCE(SUM(points_delta),0) AS balance FROM point_transactions WHERE user_id=?');
+            $balStmt->bind_param('i', $uid); $balStmt->execute();
+            $balance = (int)$balStmt->get_result()->fetch_assoc()['balance'];
+            $cost = (int)$reward['points_required'];
         if ($balance < $cost) throw new RuntimeException('You do not have enough points for this reward.');
-        $tx = $conn->prepare('INSERT INTO point_transactions (user_id, points_delta, remarks) VALUES (?, ?, ?)');
-        $delta = -$cost; $remarks = 'Reward claim: ' . $reward['reward_name'];
-        $tx->bind_param('iis', $uid, $delta, $remarks); $tx->execute();
-        $claim = $conn->prepare("INSERT INTO reward_claims (user_id, reward_id, points_spent, status) VALUES (?, ?, ?, 'pending')");
-        $claim->bind_param('iii', $uid, $rewardId, $cost); $claim->execute();
-        $stock = $conn->prepare('UPDATE rewards SET stock_qty=stock_qty-1 WHERE reward_id=? AND stock_qty>0');
-        $stock->bind_param('i', $rewardId); $stock->execute();
+            $tx = $conn->prepare('INSERT INTO point_transactions (user_id, points_delta, remarks) VALUES (?, ?, ?)');
+            $delta = -$cost; $remarks = 'Reward claim: ' . $reward['reward_name'];
+            $tx->bind_param('iis', $uid, $delta, $remarks); $tx->execute();
+            $claim = $conn->prepare("INSERT INTO reward_claims (user_id, reward_id, points_spent, status) VALUES (?, ?, ?, 'pending')");
+            $claim->bind_param('iii', $uid, $rewardId, $cost); $claim->execute();
+            $stock = $conn->prepare('UPDATE rewards SET stock_qty=stock_qty-1 WHERE reward_id=? AND stock_qty>0');
+            $stock->bind_param('i', $rewardId); $stock->execute();
         if ($stock->affected_rows !== 1) throw new RuntimeException('This reward is out of stock.');
         $conn->commit();
         $transactionStarted = false;
@@ -145,7 +304,7 @@ try {
         if (!in_array($status, ['verified', 'resolved', 'rejected'], true)) $redirect('Invalid report status.');
         $conn->begin_transaction();
         $transactionStarted = true;
-        $stmt = $conn->prepare('SELECT user_id, status FROM waste_reports WHERE report_id=? FOR UPDATE');
+        $stmt = $conn->prepare('SELECT wr.user_id, wr.status, u.address FROM waste_reports wr JOIN users u ON u.ID=wr.user_id WHERE wr.report_id=? FOR UPDATE');
         $stmt->bind_param('i', $reportId); $stmt->execute(); $report = $stmt->get_result()->fetch_assoc();
         if (!$report) throw new RuntimeException('Report not found.');
         $resolvedAt = $status === 'resolved' ? date('Y-m-d H:i:s') : null;
@@ -158,6 +317,14 @@ try {
                 $remarks = 'Points awarded for resolved waste report';
                 $tx = $conn->prepare('INSERT INTO point_transactions (user_id,report_id,points_delta,remarks) VALUES (?,?,?,?)');
                 $tx->bind_param('iiis', $report['user_id'], $reportId, $points, $remarks); $tx->execute();
+                $notificationType = 'points_awarded';
+                $notificationTitle = 'Waste report resolved and points awarded';
+                $notificationMessage = 'Your waste report has been resolved. You earned ' . $points . ' points.';
+                $reportArea = trim((string)($report['address'] ?? ''));
+                $eventKey = hash('sha256', 'report-points:' . $reportId);
+                $notification = $conn->prepare('INSERT INTO resident_notifications (user_id,area_purok,report_id,notification_type,title,message,event_key) VALUES (?,?,?,?,?,?,?)');
+                $notification->bind_param('isissss', $report['user_id'], $reportArea, $reportId, $notificationType, $notificationTitle, $notificationMessage, $eventKey);
+                $notification->execute();
             }
         }
         $conn->commit();
@@ -224,12 +391,7 @@ try {
         $redirect($stmt->affected_rows ? 'Reward availability updated.' : 'Reward was not found.');
     }
 
-    if ($action === 'complete_schedule' && $role === 'collector') {
-        $scheduleId = (int)($_POST['schedule_id'] ?? 0);
-        $stmt = $conn->prepare("UPDATE collection_schedules SET status='completed' WHERE schedule_id=? AND collector_id=? AND status IN ('scheduled','in_progress')");
-        $stmt->bind_param('ii', $scheduleId, $uid); $stmt->execute();
-        $redirect($stmt->affected_rows ? 'Collection marked complete.' : 'Schedule not found or not assigned to you.');
-    }
+    if ($action === 'complete_schedule' && $role === 'collector') $redirect('Use On my way to start a route, then approve it with a purok grade when collection is complete.');
 
     if ($action === 'update_profile') {
         $phone = trim((string)($_POST['phone'] ?? ''));
@@ -255,6 +417,9 @@ try {
         } catch (Throwable $rollbackException) {
             error_log('EcoCare dashboard transaction rollback failed: ' . $rollbackException->getMessage());
         }
+    }
+    if ($exception instanceof mysqli_sql_exception && $exception->getCode() === 1062) {
+        $redirect('This action was already submitted. Reload the page and try again.');
     }
     error_log('EcoCare dashboard action failed: ' . $exception->getMessage());
     $redirect($exception instanceof RuntimeException ? $exception->getMessage() : 'The action could not be completed. Please try again.');

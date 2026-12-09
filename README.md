@@ -10,6 +10,9 @@ BarangayEcoCare is a web-based waste reporting and community eco-care system for
 - **Segregation observations:** Collectors record bin checks for an active resident. The area field fills from the resident's saved address. Officials and administrators review observations and can award points when approving them.
 - **Points and rewards:** Residents see their points and transaction history, request available rewards, and track request status. Staff can approve a request or cancel it and refund its points.
 - **Account administration:** Administrators review accounts, assign roles, and activate or deactivate accounts.
+- **Staff account creation:** Administrators can create active collector and official accounts with hashed local passwords.
+- **Purok-wide grading:** Collectors grade an assigned purok and award the same point amount to every active resident whose saved address matches that purok. Grade events and resident ledger transactions are stored separately and linked.
+- **Resident notifications:** Collectors can notify a whole assigned purok about collection arrival or schedule changes, or send a report update to the report's resident. Residents see unread/read alerts for collector messages, purok grades, and point awards.
 - **Community leaderboard:** Dashboards show the five highest performing areas based on approved observations and the share of bins sorted correctly.
 
 ## User roles
@@ -51,6 +54,10 @@ Names, email addresses, and addresses are read-only in profile pages. Users can 
 
 The SQL file contains sample accounts. Their passwords are not documented here; use your own account setup for local development and do not use sample credentials in a live deployment.
 
+### Updating an existing database
+
+If `ecocare` is already installed, run [`database/migrations/2026_12_purok_grading_notifications.sql`](database/migrations/2026_12_purok_grading_notifications.sql) once in phpMyAdmin before using the new grading and notification features. It adds the grade and notification tables and a nullable grade reference to `point_transactions`; it leaves the `users` table unchanged.
+
 ## Google and Facebook sign-in
 
 Social sign-in requires provider application credentials. Add them to the root `.env` file:
@@ -83,6 +90,6 @@ CapstoneProject/
 
 ## Data and points
 
-The current system stores users, waste reports, schedules, rewards, reward claims, point transactions, and segregation observations in MySQL/MariaDB. Point balances are calculated from the resident's point transaction history. Resolving a waste report awards the amount entered by staff (the form defaults to 50 points); a report is rewarded only once. Approving a segregation observation can also award points.
+The current system stores users, waste reports, schedules, rewards, reward claims, point transactions, segregation observations, purok grades, and resident notifications in MySQL/MariaDB. Point balances are calculated from the resident's point transaction history. Resolving a waste report awards the amount entered by staff (the form defaults to 50 points); a report is rewarded only once. Approving a segregation observation can also award points. Purok grading records one grade event and one linked point transaction per active resident in the selected area; a request token prevents duplicate processing if the same form is resubmitted.
 
 Landing-page figures and sample records should be treated as demonstration data unless they are connected to an operational database and verified by the barangay.

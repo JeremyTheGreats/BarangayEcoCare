@@ -426,6 +426,37 @@ html:not(.aos-ready) [data-aos] {
   padding-bottom: 0;
 }
 
+.dashboard-filter-bar {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 14px 0;
+}
+
+.dashboard-filter-bar label {
+  display: grid;
+  gap: 5px;
+  color: var(--muted);
+  font-size: .78rem;
+}
+
+.dashboard-filter-bar input,
+.dashboard-filter-bar select {
+  min-width: 190px;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--input);
+  color: var(--text);
+  font: .9rem var(--font);
+}
+
+.dashboard-filter-bar select { min-width: 160px; }
+
+[data-dashboard-filter] > [hidden] { display: none !important; }
+.dashboard-filter-empty { margin: 10px 0; font-size: .88rem; }
+
 .rows strong {
   display: block;
   font-size: 1.1rem;
@@ -446,6 +477,30 @@ html:not(.aos-ready) [data-aos] {
   gap: 10px;
   flex: none;
 }
+
+.schedule-approval {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex: 1 1 620px;
+  max-width: 760px;
+}
+
+.schedule-approval select,
+.schedule-approval input {
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--input);
+  color: var(--text);
+  font: .9rem var(--font);
+}
+
+.schedule-approval select { flex: 1.3; }
+.schedule-approval input[type="number"] { width: 120px; }
+.schedule-approval input[type="text"] { flex: 1; }
 
 .rows select {
   background: var(--input);
@@ -693,6 +748,19 @@ html:not(.aos-ready) [data-aos] {
 
   .rows .acts,
   .rows .dd {
+    width: 100%;
+  }
+
+  .schedule-approval {
+    width: 100%;
+    max-width: none;
+    flex-wrap: wrap;
+  }
+
+  .schedule-approval select,
+  .schedule-approval input,
+  .schedule-approval button {
+    flex: 1 1 100%;
     width: 100%;
   }
 

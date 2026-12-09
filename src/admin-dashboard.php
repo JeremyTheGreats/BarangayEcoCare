@@ -1,7 +1,10 @@
 <?php
 session_start();
 if(empty($_SESSION['User_id'])||strtolower((string)($_SESSION['User_role']??''))!=='admin'){header('Location: login.php');exit;}
-require_once __DIR__.'/../config/dashboard.php';$uid=(int)$_SESSION['User_id'];
+
+require_once __DIR__.'/../config/dashboard.php';
+
+$uid=(int)$_SESSION['User_id'];
 $stmt=$conn->prepare('SELECT fname,lname,email,phone,address FROM users WHERE ID=?');$stmt->bind_param('i',$uid);$stmt->execute();$user=$stmt->get_result()->fetch_assoc()?:[];
 $users=$conn->query('SELECT ID,fname,lname,email,address,role,status FROM users ORDER BY ID DESC')->fetch_all(MYSQLI_ASSOC);
 $reports=$conn->query("SELECT wr.*,u.fname,u.lname FROM waste_reports wr JOIN users u ON u.ID=wr.user_id ORDER BY FIELD(wr.status,'pending','verified','resolved','rejected'),wr.created_at DESC")->fetch_all(MYSQLI_ASSOC);
@@ -14,9 +17,11 @@ $pending=(int)$conn->query("SELECT COUNT(*) c FROM users WHERE LOWER(status)='pe
 $purokLeaderboard=dashboard_purok_leaderboard();
 $purokRows = $conn->query('SELECT barangay_name FROM barangays ORDER BY barangay_id ASC')->fetch_all(MYSQLI_ASSOC);
 $puroks = array_column($purokRows, 'barangay_name');
+
 if (!$puroks) {
     $puroks = array_map(static fn($number) => 'Purok ' . $number, range(1, 7));
 }
+
 $monthStart = new DateTimeImmutable('first day of this month');
 $monthCounts = [];
 $reportMonths = [];
@@ -67,11 +72,13 @@ $reportStatusTotal = max(1, count($reports));
     <link rel="stylesheet" href="../style/admin-dashboard.css">
 </head>
 
+
 <body>
     <div class="shell">
         <aside class="sidebar">
-            <div><a href="../index.php" class="logo">Barangay<b>EcoCare</b></a>
-                <p class="ws">Administrator · full access</p>
+            <div class="head">
+                <a href="../index.php" class="logo brand-logo"><img src="../images/spark.png" alt="">EcoCare<b>Barangay</b></a>
+                <p class="ws">Administrator · Full access</p>
             </div>
             <nav class="nav">
                 <a href="#v1">Overview</a>
@@ -93,11 +100,13 @@ $reportStatusTotal = max(1, count($reports));
         </aside>
         <main class="main">
             <?php if ($notice): ?>
-                <div class="dashboard-toast" data-dashboard-toast role="status" aria-live="polite" aria-atomic="true">
-                    <span class="dashboard-toast-icon" aria-hidden="true">i</span>
-                    <div class="dashboard-toast-body"><span class="dashboard-toast-label">Dashboard update</span><p><?= e($notice) ?></p></div>
-                    <button class="dashboard-toast-close" type="button" aria-label="Dismiss notification">&times;</button>
+            <div class="dashboard-toast" data-dashboard-toast role="status" aria-live="polite" aria-atomic="true">
+                <span class="dashboard-toast-icon" aria-hidden="true">i</span>
+                <div class="dashboard-toast-body"><span class="dashboard-toast-label">Dashboard update</span>
+                    <p><?= e($notice) ?></p>
                 </div>
+                <button class="dashboard-toast-close" type="button" aria-label="Dismiss notification">&times;</button>
+            </div>
             <?php endif; ?>
             <div class="views">
                 <section class="view" id="v1">
@@ -167,6 +176,30 @@ $reportStatusTotal = max(1, count($reports));
                 <section class="view" id="v2">
                     <h1>Account approvals</h1>
                     <p class="sub">Review resident, collector, and official accounts.</p>
+                    <form action="approve_user.php" method="post" class="card grid g3" style="margin-bottom:var(--gap)">
+                        <?php dashboard_form_token(); ?><input type="hidden" name="action" value="create_staff">
+                        <label class="field"><span>First name</span><input name="fname" maxlength="100"
+                                required></label>
+                        <label class="field"><span>Last name</span><input name="lname" maxlength="50" required></label>
+                        <label class="field"><span>Email</span><input type="email" name="email" maxlength="100"
+                                required></label>
+                        <label class="field"><span>Role</span><select name="role" required>
+                                <option value="collector">Collector</option>
+                                <option value="official">Official</option>
+                            </select></label>
+                        <label class="field"><span>Phone (optional)</span><input type="tel" name="phone"
+                                maxlength="20"></label>
+                        <label class="field"><span>Area / address (optional)</span><input name="address"
+                                maxlength="100"></label>
+                        <label class="field"><span>Temporary password</span><input type="password" name="password"
+                                minlength="8" autocomplete="new-password" required></label>
+                        <label class="field"><span>Confirm password</span><input type="password" name="confirm"
+                                minlength="8" autocomplete="new-password" required></label>
+                        <div class="field"><span>Account status</span>
+                            <p class="muted">New staff accounts are active immediately.</p>
+                        </div>
+                        <button class="btn btn-primary">Create staff account</button>
+                    </form>
                     <article class="card table-wrap">
                         <table class="table">
                             <thead>
@@ -178,34 +211,38 @@ $reportStatusTotal = max(1, count($reports));
                                     <th>Action</th>
                                 </tr>
                             </thead>
-                            <tbody><?php foreach ($users as $row):
+                            <tbody data-dashboard-filter data-filter-statuses="pending,active,inactive"><?php foreach ($users as $row):
                                 $status = strtolower($row['status']); ?>
-                                <tr>
+                                <tr data-status="<?= e($status) ?>">
                                     <td><strong><?= e($row['fname'] . ' ' . $row['lname']) ?></strong><br><small><?= e($row['email']) ?></small>
                                     </td>
                                     <td><?= e($row['role']) ?></td>
                                     <td><?= e($row['address'] ?: '—') ?></td>
                                     <td><?= e(ucfirst($status)) ?></td>
                                     <td><?php if (strtolower($row['role']) === 'admin'): ?><span
-                                            class="muted">Protected</span><?php elseif (!in_array(strtolower($row['role']), ['resident', 'official', 'collector'], true)): ?>
-                                        <form action="approve_user.php" method="post" class="acts">
-                                            <?php dashboard_form_token(); ?><input type="hidden" name="id"
-                                                value="<?= (int) $row['ID'] ?>"><input type="hidden" name="action"
-                                                value="set_role"><select name="role" aria-label="Assign role">
-                                                <option value="Resident">Resident</option>
-                                                <option value="Collector">Collector</option>
-                                                <option value="Official">Official</option>
-                                            </select><button class="btn btn-primary btn-sm">Set role</button>
-                                        </form>
-                                        <?php else: ?>
-                                        <form action="approve_user.php" method="post" class="acts">
-                                            <?php dashboard_form_token(); ?><input type="hidden" name="id"
-                                                value="<?= (int) $row['ID'] ?>"><button class="btn btn-primary btn-sm"
-                                                name="action"
-                                                value="<?= $status === 'pending' ? 'approve' : 'toggle' ?>"><?= $status === 'pending' ? 'Approve' : 'Toggle status' ?></button><?php if ($status === 'pending'): ?><button
-                                                class="btn btn-sm" name="action"
-                                                value="reject">Reject</button><?php endif; ?>
-                                        </form><?php endif; ?>
+                                            class="muted">Protected</span><?php else: ?>
+                                        <div class="acts">
+                                            <form action="approve_user.php" method="post" class="acts">
+                                                <?php dashboard_form_token(); ?><input type="hidden" name="id"
+                                                    value="<?= (int) $row['ID'] ?>"><input type="hidden" name="action"
+                                                    value="set_role">
+                                                <select name="role" aria-label="Assign role">
+                                                    <?php foreach (['Resident' => 'Resident', 'Collector' => 'Collector', 'Official' => 'Official'] as $roleValue => $roleLabel): ?>
+                                                    <option value="<?= e($roleValue) ?>"
+                                                        <?= strtolower($row['role']) === strtolower($roleValue) ? 'selected' : '' ?>>
+                                                        <?= e($roleLabel) ?></option>
+                                                    <?php endforeach; ?>
+                                                </select><button class="btn btn-sm">Change role</button>
+                                            </form>
+                                            <form action="approve_user.php" method="post" class="acts">
+                                                <?php dashboard_form_token(); ?><input type="hidden" name="id"
+                                                    value="<?= (int) $row['ID'] ?>">
+                                                <button class="btn btn-primary btn-sm" name="action"
+                                                    value="<?= $status === 'pending' ? 'approve' : 'toggle' ?>"><?= $status === 'pending' ? 'Approve' : 'Toggle status' ?></button>
+                                                <?php if ($status === 'pending'): ?><button class="btn btn-sm"
+                                                    name="action" value="reject">Reject</button><?php endif; ?>
+                                            </form>
+                                        </div><?php endif; ?>
                                     </td>
                                 </tr><?php endforeach; ?>
                             </tbody>
@@ -216,11 +253,11 @@ $reportStatusTotal = max(1, count($reports));
                 <section class="view" id="v3">
                     <h1>Waste reports</h1>
                     <article class="card">
-                        <ul class="rows"><?php if (!$reports): ?>
+                        <ul class="rows" data-dashboard-filter><?php if (!$reports): ?>
                             <li><span class="muted">No reports submitted.</span></li>
                             <?php else:
                             foreach ($reports as $r): ?>
-                            <li>
+                            <li data-status="<?= e($r['status']) ?>">
                                 <div><strong><?= e($r['category']) ?> ·
                                         <?= e($r['location_details']) ?></strong><small>By
                                         <?= e($r['fname'] . ' ' . $r['lname']) ?> ·
@@ -247,8 +284,12 @@ $reportStatusTotal = max(1, count($reports));
                                         <option value="rejected" <?= $r['status'] === 'rejected' ? 'selected' : '' ?>>
                                             Rejected
                                         </option>
-                                    </select><label class="sr-only" for="report-points-<?= (int) $r['report_id'] ?>">Points to award when resolved</label><input id="report-points-<?= (int) $r['report_id'] ?>" type="number" name="points" min="0" max="1000" value="50"
-                                        title="Award points when resolved"><button class="btn btn-primary btn-sm">Save</button>
+                                    </select><label class="sr-only"
+                                        for="report-points-<?= (int) $r['report_id'] ?>">Points to award when
+                                        resolved</label><input id="report-points-<?= (int) $r['report_id'] ?>"
+                                        type="number" name="points" min="0" max="1000" value="50"
+                                        title="Award points when resolved"><button
+                                        class="btn btn-primary btn-sm">Save</button>
                                 </form>
                             </li><?php endforeach; endif; ?>
                         </ul>
@@ -297,11 +338,11 @@ $reportStatusTotal = max(1, count($reports));
                         </label><button class="btn btn-primary">Create schedule</button>
                     </form>
                     <article class="card" style="margin-top:var(--gap)">
-                        <ul class="rows"><?php if (!$schedules): ?>
+                        <ul class="rows" data-dashboard-filter><?php if (!$schedules): ?>
                             <li><span class="muted">No schedules posted.</span>
                             </li><?php else:
                             foreach ($schedules as $s): ?>
-                            <li>
+                            <li data-status="<?= e($s['status']) ?>">
                                 <div><strong><?= e($s['area_purok']) ?> ·
                                         <?= e($s['waste_type']) ?></strong><small><?= e(date('D, M j, Y', strtotime($s['schedule_date']))) ?>
                                         ·
@@ -325,11 +366,11 @@ $reportStatusTotal = max(1, count($reports));
                                 required></label><button class="btn btn-primary">Add reward</button>
                     </form>
                     <article class="card" style="margin-top:var(--gap)">
-                        <ul class="rows"><?php if (!$rewards): ?>
+                        <ul class="rows" data-dashboard-filter><?php if (!$rewards): ?>
                             <li><span class="muted">No rewards in the catalog.</span>
                             </li><?php else:
                             foreach ($rewards as $r): ?>
-                            <li>
+                            <li data-status="<?= $r['is_active'] ? 'active' : 'inactive' ?>">
                                 <div><strong><?= e($r['reward_name']) ?></strong><small><?= number_format((int) $r['points_required']) ?>
                                         points · <?= number_format((int) $r['stock_qty']) ?> in stock ·
                                         <?= e($r['description']) ?></small></div>
@@ -346,11 +387,11 @@ $reportStatusTotal = max(1, count($reports));
                 <section class="view" id="v6">
                     <h1>Reward redemptions</h1>
                     <article class="card">
-                        <ul class="rows"><?php if (!$claims): ?>
+                        <ul class="rows" data-dashboard-filter><?php if (!$claims): ?>
                             <li><span class="muted">No claims.</span></li>
                             <?php else:
                             foreach ($claims as $c): ?>
-                            <li>
+                            <li data-status="<?= e($c['status']) ?>">
                                 <div><strong><?= e($c['reward_name']) ?> ·
                                         <?= e($c['fname'] . ' ' . $c['lname']) ?></strong><small><?= number_format((int) $c['points_spent']) ?>
                                         points · <?= e(date('M j, Y', strtotime($c['claimed_at']))) ?></small></div>
@@ -396,11 +437,11 @@ $reportStatusTotal = max(1, count($reports));
                     <h1>Segregation observations</h1>
                     <p class="sub">Review collector evidence and award points to the resident.</p>
                     <article class="card">
-                        <ul class="rows"><?php if (!$observations): ?>
+                        <ul class="rows" data-dashboard-filter><?php if (!$observations): ?>
                             <li><span class="muted">No observations submitted.</span></li>
                             <?php else:
                             foreach ($observations as $o): ?>
-                            <li>
+                            <li data-status="<?= e($o['status']) ?>">
                                 <div><strong><?= e($o['area_purok']) ?> ·
                                         <?= e($o['location_details']) ?></strong><small><?= e($o['proper_bins']) ?> of
                                         <?= e($o['total_bins']) ?> bins sorted · Resident
@@ -428,6 +469,7 @@ $reportStatusTotal = max(1, count($reports));
             </div>
         </main>
     </div>
+    <script src="dashboard-filters.js"></script>
     <script src="dashboard-toast.js"></script>
 </body>
 

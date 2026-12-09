@@ -80,7 +80,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     <div class="auth">
         <!-- Brand panel -->
         <section class="auth-brand" data-aos="fade-right">
-            <a href="../index.php" class="logo">Barangay<b>EcoCare</b></a>
+            <a href="../index.php" class="logo">EcoCare<b>Barangay</b></a>
             <span class="tag">CLEAN BARANGAY · GREEN FUTURE</span>
             <h1>Together for a cleaner, greener, healthier barangay</h1>
             <p class="lead">Segregate waste properly, report concerns, and earn rewards while your barangay keeps track

@@ -111,6 +111,21 @@ ul {
   font-weight: 700;
 }
 
+.brand-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  white-space: nowrap;
+}
+
+.brand-logo img {
+  display: block;
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+  flex: none;
+}
+
 /* 3. BUTTONS & FORMS --------------------------------------- */
 .btn {
   display: inline-flex;

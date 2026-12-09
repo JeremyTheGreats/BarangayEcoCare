@@ -45,7 +45,7 @@ $purokLeaderboard = dashboard_purok_leaderboard();
 <body>
     <div class="shell">
         <aside class="sidebar">
-            <div><a class="logo" href="../index.php">Barangay<b>EcoCare</b></a>
+            <div><a class="logo brand-logo" href="../index.php"><img src="../images/spark.png" alt="">EcoCare<b>Barangay</b></a>
                 <p class="ws">Official workspace</p>
             </div>
             <nav class="nav"><a href="#v1">Overview</a><a href="#v2">Waste reports</a><a href="#v3">Schedules</a><a
@@ -86,11 +86,11 @@ $purokLeaderboard = dashboard_purok_leaderboard();
                     <h1>Waste reports</h1>
                     <p class="sub">Review reports and update their status.</p>
                     <article class="card">
-                        <ul class="rows"><?php if (!$reports): ?>
+                        <ul class="rows" data-dashboard-filter><?php if (!$reports): ?>
                                 <li class="muted">No reports submitted.</li>
                             <?php else:
                             foreach ($reports as $r): ?>
-                                    <li>
+                                    <li data-status="<?= e($r['status']) ?>">
                                         <div><strong><?= e($r['category']) ?> ·
                                                 <?= e($r['location_details']) ?></strong><small>By
                                                 <?= e($r['fname'] . ' ' . $r['lname']) ?> ·
@@ -100,27 +100,31 @@ $purokLeaderboard = dashboard_purok_leaderboard();
                                                     photo</a><?php endif; ?>
                                         </div>
                                         <form class="acts" action="dashboard-action.php" method="post">
-                                            <?php dashboard_form_token(); ?><input type="hidden" name="action"
-                                                value="report_status"><input type="hidden" name="section" value="v2"><input
-                                                type="hidden" name="report_id" value="<?= (int) $r['report_id'] ?>"><select
-                                                name="status">
-                                                <option value="verified" <?= $r['status'] === 'verified' ? 'selected' : '' ?>>
-                                                    Verified
-                                                </option>
-                                                <option value="resolved" <?= $r['status'] === 'resolved' ? 'selected' : '' ?>>
-                                                    Resolved
-                                                </option>
-                                                <option value="rejected" <?= $r['status'] === 'rejected' ? 'selected' : '' ?>>
-                                                    Rejected
-                                                </option>
-                                            </select><input type="number" name="points" min="0" max="1000" value="50"
-                                                aria-label="Points to award"><button
-                                                class="btn btn-primary btn-sm">Save</button><span><?= e(ucfirst($r['status'])) ?></span>
+                                            <?php dashboard_form_token(); ?>
+                                            <input type="hidden" name="action" value="report_status">
+                                            <input type="hidden" name="section" value="v2">
+                                            <input type="hidden" name="report_id" value="<?= (int) $r['report_id'] ?>">
+                                                <select
+                                                    name="status">
+                                                    <option value="verified" <?= $r['status'] === 'verified' ? 'selected' : '' ?>>
+                                                        Verified
+                                                    </option>
+                                                    <option value="resolved" <?= $r['status'] === 'resolved' ? 'selected' : '' ?>>
+                                                        Resolved
+                                                    </option>
+                                                    <option value="rejected" <?= $r['status'] === 'rejected' ? 'selected' : '' ?>>
+                                                        Rejected
+                                                    </option>
+                                                </select>
+                                                <input type="number" name="points" min="0" max="1000" value="50" aria-label="Points to award" readonly >
+                                                <button class="btn btn-primary btn-sm">Save</button>
+                                                <span><?= e(ucfirst($r['status'])) ?></span>
                                         </form>
                                     </li><?php endforeach; endif; ?>
                         </ul>
                     </article>
                 </section>
+
                 <section class="view" id="v3">
                     <h1>Collection schedules</h1>
                     <form class="card grid g3" action="dashboard-action.php" method="post">
@@ -165,8 +169,8 @@ $purokLeaderboard = dashboard_purok_leaderboard();
                         </label><button class="btn btn-primary">Create schedule</button>
                     </form>
                     <article class="card">
-                        <ul class="rows"><?php foreach ($schedules as $s): ?>
-                                <li><strong><?= e($s['area_purok']) ?> ·
+                        <ul class="rows" data-dashboard-filter><?php foreach ($schedules as $s): ?>
+                                <li data-status="<?= e($s['status']) ?>"><strong><?= e($s['area_purok']) ?> ·
                                         <?= e($s['waste_type']) ?></strong><small><?= e($s['schedule_date']) ?> ·
                                         <?= e($s['start_time'] ?? '') ?> · <?= e($s['fname'] ?? 'Unassigned') ?>
                                         <?= e($s['lname'] ?? '') ?></small></li><?php endforeach; ?>
@@ -176,8 +180,8 @@ $purokLeaderboard = dashboard_purok_leaderboard();
                 <section class="view" id="v4">
                     <h1>Redemptions</h1>
                     <article class="card">
-                        <ul class="rows"><?php foreach ($claims as $c): ?>
-                                <li>
+                        <ul class="rows" data-dashboard-filter><?php foreach ($claims as $c): ?>
+                                <li data-status="<?= e($c['status']) ?>">
                                     <div><strong><?= e($c['reward_name']) ?> ·
                                             <?= e($c['fname'] . ' ' . $c['lname']) ?></strong><small><?= number_format((int) $c['points_spent']) ?>
                                             points</small></div><?php if ($c['status'] === 'pending'): ?>
@@ -197,8 +201,8 @@ $purokLeaderboard = dashboard_purok_leaderboard();
                 <section class="view" id="v5">
                     <h1>Segregation observations</h1>
                     <article class="card">
-                        <ul class="rows"><?php foreach ($observations as $o): ?>
-                                <li>
+                        <ul class="rows" data-dashboard-filter><?php foreach ($observations as $o): ?>
+                                <li data-status="<?= e($o['status']) ?>">
                                     <div><strong><?= e($o['area_purok']) ?> ·
                                             <?= e($o['location_details']) ?></strong><small><?= e($o['proper_bins']) ?> of
                                             <?= e($o['total_bins']) ?> bins ·
@@ -232,6 +236,7 @@ $purokLeaderboard = dashboard_purok_leaderboard();
             </div>
         </main>
     </div>
+    <script src="dashboard-filters.js"></script>
     <script src="dashboard-toast.js"></script>
 </body>
 

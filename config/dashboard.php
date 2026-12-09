@@ -30,13 +30,12 @@ function dashboard_purok_leaderboard(): array
 {
     global $conn;
     $result = $conn->query(
-        "SELECT area_purok, SUM(proper_bins) AS proper_bins, SUM(total_bins) AS total_bins,
-                COUNT(*) AS approved_checks,
-                ROUND(100 * SUM(proper_bins) / NULLIF(SUM(total_bins), 0), 1) AS compliance_rate
-         FROM segregation_observations
-         WHERE status='approved' AND total_bins > 0
-         GROUP BY area_purok
-         ORDER BY compliance_rate DESC, total_bins DESC, area_purok ASC
+        "SELECT MIN(TRIM(area_purok)) AS area_purok, COUNT(*) AS grade_count,
+                MAX(created_at) AS last_graded_at
+         FROM purok_grades
+         WHERE TRIM(area_purok) <> ''
+         GROUP BY LOWER(TRIM(area_purok))
+         ORDER BY grade_count DESC, last_graded_at DESC, area_purok ASC
          LIMIT 5"
     );
     return $result->fetch_all(MYSQLI_ASSOC);

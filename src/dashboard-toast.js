@@ -18,7 +18,7 @@
 
   function startDismissTimer() {
     window.clearTimeout(dismissTimer);
-    dismissTimer = window.setTimeout(dismiss, 4000);
+    dismissTimer = window.setTimeout(dismiss, 5000);
   }
 
   closeButton?.addEventListener("click", dismiss);
