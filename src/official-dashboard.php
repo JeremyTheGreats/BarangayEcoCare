@@ -6,13 +6,12 @@ if (empty($_SESSION['User_id']) || strtolower((string) ($_SESSION['User_role'] ?
 }
 require_once __DIR__ . '/../config/dashboard.php';
 
+$zonePuroks = dashboard_zone_puroks();
 $puroks = [];
-$res = $conn->query("SELECT barangay_name FROM barangays ORDER BY barangay_id ASC");
-if ($res) {
-    while ($row = $res->fetch_assoc()) {
-        $puroks[] = $row['barangay_name'];
+foreach ($zonePuroks as $zoneItems) {
+    foreach ($zoneItems as $zoneItem) {
+        $puroks[] = $zoneItem;
     }
-    $res->free();
 }
 if (!$puroks) {
     $puroks = array_map(static fn($number) => 'Purok ' . $number, range(1, 7));
@@ -133,19 +132,23 @@ $purokLeaderboard = dashboard_purok_leaderboard();
                         <input type="hidden" name="action" value="create_schedule">
                         <input type="hidden" name="section" value="v3">
                         <label class="field">
-                            <span>Area / purok</span>
-                            <select name="area_purok" required>
-                                <option value="" disabled selected>Select Area / Purok</option>
-                                <?php foreach ($puroks as $item): ?>
-                                    <option value="<?= htmlspecialchars($item, ENT_QUOTES, 'UTF-8') ?>">
-                                        <?= htmlspecialchars($item, ENT_QUOTES, 'UTF-8') ?>
+                            <span>Zone</span>
+                            <select name="zone_label" required>
+                                <option value="" disabled selected>Select Zone</option>
+                                <?php foreach ($zonePuroks as $zoneName => $zoneItems): ?>
+                                    <option value="<?= e($zoneName) ?>">
+                                        <?= e($zoneName . ' (' . implode(', ', $zoneItems) . ')') ?>
                                     </option>
                                 <?php endforeach; ?>
                             </select>
                         </label>
                         <label class="field">
-                            <span>Date</span>
-                            <input type="date" name="schedule_date" required>
+                            <span>Start date</span>
+                            <input type="date" name="schedule_date" min="<?= date('Y-m-d') ?>" required>
+                        </label>
+                        <label class="field">
+                            <span>End date (everyday)</span>
+                            <input type="date" name="end_date" min="<?= date('Y-m-d') ?>">
                         </label>
                         <label class="field">
                             <span>Waste type</span>

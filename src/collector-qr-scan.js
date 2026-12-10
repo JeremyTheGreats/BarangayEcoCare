@@ -23,7 +23,9 @@
     document.querySelectorAll('[data-scan-purok-qr]').forEach((button) => {
         button.addEventListener('click', async () => {
             if (starting) return;
-            targetInput = button.closest('form')?.querySelector('[name="purok_qr_payload"]') ?? null;
+            const form = button.closest('form');
+            targetInput = form?.querySelector('[name="purok_qr_payload"]') ?? null;
+            const routeSelect = form?.querySelector('[data-purok-route-select]') ?? null;
             if (!targetInput) return;
             if (!navigator.mediaDevices?.getUserMedia) {
                 message.textContent = 'Camera access is unavailable. Open this page on HTTPS or localhost, then try again.';
@@ -44,9 +46,18 @@
                     { fps: 10, qrbox: { width: 250, height: 250 }, aspectRatio: 1 },
                     async (decodedText) => {
                         if (!targetInput) return;
-                        targetInput.value = decodedText.trim();
+                        const payload = decodedText.trim();
+                        targetInput.value = payload;
+                        const qrIdMatch = /^PUROK:(\d{6})$/i.exec(payload);
+                        const matchedRoute = routeSelect && Array.from(routeSelect.options).find((option) => {
+                            if (qrIdMatch) return option.dataset.purokId === qrIdMatch[1];
+                            return option.dataset.area?.trim().toLocaleLowerCase() === payload.toLocaleLowerCase();
+                        });
+                        if (matchedRoute) routeSelect.value = matchedRoute.value;
                         targetInput.dispatchEvent(new Event('input', { bubbles: true }));
-                        message.textContent = 'QR code scanned. Check the purok value, then add the evidence photo.';
+                        message.textContent = matchedRoute
+                            ? 'QR code scanned and matching route selected. Add the grade and photo evidence.'
+                            : 'QR code scanned, but it does not match an in-progress route. Check the route and QR code.';
                         await stopScanner();
                     },
                     () => {

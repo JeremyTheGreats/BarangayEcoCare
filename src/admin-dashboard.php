@@ -16,8 +16,13 @@ $collectors=$conn->query("SELECT ID,fname,lname FROM users WHERE LOWER(role)='co
 $rewards=$conn->query('SELECT reward_id,reward_name,description,points_required,stock_qty,is_active FROM rewards ORDER BY reward_name')->fetch_all(MYSQLI_ASSOC);
 $pending=(int)$conn->query("SELECT COUNT(*) c FROM users WHERE LOWER(status)='pending'")->fetch_assoc()['c'];$notice=dashboard_notice();
 $purokLeaderboard=dashboard_purok_leaderboard();
-$purokRows = $conn->query('SELECT barangay_name FROM barangays ORDER BY barangay_id ASC')->fetch_all(MYSQLI_ASSOC);
-$puroks = array_column($purokRows, 'barangay_name');
+$zonePuroks = dashboard_zone_puroks();
+$puroks = [];
+foreach ($zonePuroks as $zoneItems) {
+    foreach ($zoneItems as $zoneItem) {
+        $puroks[] = $zoneItem;
+    }
+}
 
 if (!$puroks) {
     $puroks = array_map(static fn($number) => 'Purok ' . $number, range(1, 7));
@@ -303,19 +308,23 @@ $reportStatusTotal = max(1, count($reports));
                         <?php dashboard_form_token(); ?><input type="hidden" name="action"
                             value="create_schedule"><input type="hidden" name="section" value="v4">
                         <label class="field">
-                            <span>Area / purok</span>
-                            <select name="area_purok" required>
-                                <option value="" disabled selected>Select Area / Purok</option>
-                                <?php foreach ($puroks as $item): ?>
-                                <option value="<?= htmlspecialchars($item, ENT_QUOTES, 'UTF-8') ?>">
-                                    <?= htmlspecialchars($item, ENT_QUOTES, 'UTF-8') ?>
+                            <span>Zone</span>
+                            <select name="zone_label" required>
+                                <option value="" disabled selected>Select Zone</option>
+                                <?php foreach ($zonePuroks as $zoneName => $zoneItems): ?>
+                                <option value="<?= e($zoneName) ?>">
+                                    <?= e($zoneName . ' (' . implode(', ', $zoneItems) . ')') ?>
                                 </option>
                                 <?php endforeach; ?>
                             </select>
                         </label>
                         <label class="field">
-                            <span>Date</span>
+                            <span>Start date</span>
                             <input type="date" name="schedule_date" min="<?= date('Y-m-d') ?>" required>
+                        </label>
+                        <label class="field">
+                            <span>End date (everyday)</span>
+                            <input type="date" name="end_date" min="<?= date('Y-m-d') ?>">
                         </label>
                         <label class="field">
                             <span>Waste type</span>

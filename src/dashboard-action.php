@@ -57,33 +57,7 @@ try {
     }
 
     if ($action === 'submit_observation' && $role === 'collector') {
-        $residentId = (int)($_POST['resident_id'] ?? 0);
-        $residentCheck = $conn->prepare("SELECT ID,address FROM users WHERE ID=? AND LOWER(role)='resident' AND LOWER(status)='active'");
-        $residentCheck->bind_param('i', $residentId); $residentCheck->execute();
-        $resident = $residentCheck->get_result()->fetch_assoc();
-        if (!$resident) $redirect('Choose an active resident account.');
-        $area = trim((string)($resident['address'] ?? ''));
-        // Preserve the required legacy location column using the resident's saved address.
-        $location = $area;
-        $proper = (int)($_POST['proper_bins'] ?? -1); $total = (int)($_POST['total_bins'] ?? 0);
-        $notes = trim((string)($_POST['notes'] ?? ''));
-        if ($area === '' || $total < 1 || $proper < 0 || $proper > $total) $redirect('The selected resident needs an address, and the bin counts must be valid.');
-            $photoPath = null;
-        if (isset($_FILES['photo']) && $_FILES['photo']['error'] !== UPLOAD_ERR_NO_FILE) {
-            if ($_FILES['photo']['error'] !== UPLOAD_ERR_OK || $_FILES['photo']['size'] > 5 * 1024 * 1024) $redirect('Photo upload failed. Choose an image smaller than 5 MB.');
-            $mime = (new finfo(FILEINFO_MIME_TYPE))->file($_FILES['photo']['tmp_name']);
-            $extensions = ['image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp'];
-            if (!isset($extensions[$mime])) $redirect('Use a JPG, PNG, or WEBP image.');
-            $directory = __DIR__ . '/../uploads/reports';
-            if (!is_dir($directory) && !mkdir($directory, 0755, true)) $redirect('Could not store the uploaded photo.');
-            $filename = bin2hex(random_bytes(16)) . '.' . $extensions[$mime];
-            if (!move_uploaded_file($_FILES['photo']['tmp_name'], $directory . '/' . $filename)) $redirect('Could not store the uploaded photo.');
-            $photoPath = 'uploads/reports/' . $filename;
-        }
-        $stmt = $conn->prepare('INSERT INTO segregation_observations (collector_id,resident_id,area_purok,location_details,proper_bins,total_bins,notes,photo_path) VALUES (?,?,?,?,?,?,?,?)');
-        $stmt->bind_param('iissiiss', $uid, $residentId, $area, $location, $proper, $total, $notes, $photoPath);
-        $stmt->execute();
-        $redirect('Segregation observation sent for review.');
+        $redirect('Resident-by-resident observations are disabled. Use Purok QR grading in the Observations section.');
     }
 
     if ($action === 'collector_on_my_way' && $role === 'collector') {
@@ -119,34 +93,28 @@ try {
         $redirect('You are on your way to ' . $area . '. ' . count($recipients) . ' residents notified.');
     }
 
-    if ($action === 'approve_collection' && $role === 'collector') {
+    if ($action === 'submit_purok_grade' && $role === 'collector') {
         $scheduleId = (int)($_POST['schedule_id'] ?? 0);
-        $gradeMap = ['A' => 'A - Excellent', 'B' => 'B - Good', 'C' => 'C - Needs improvement'];
+        $gradeOptions = dashboard_purok_grade_options();
         $gradeKey = (string)($_POST['grade_label'] ?? '');
-        $points = filter_var($_POST['points_per_resident'] ?? null, FILTER_VALIDATE_INT);
-        $notes = trim((string)($_POST['notes'] ?? ''));
+        $totalBins = filter_var($_POST['total_bins'] ?? null, FILTER_VALIDATE_INT);
+        $properBins = filter_var($_POST['proper_bins'] ?? null, FILTER_VALIDATE_INT);
+        $rawNotes = trim((string)($_POST['notes'] ?? ''));
         $requestToken = (string)($_POST['request_token'] ?? '');
         $qrPayload = trim((string)($_POST['purok_qr_payload'] ?? ''));
-        $qrArea = '';
-        if (preg_match('/^PUROK:(\d{6})$/i', $qrPayload, $qrMatch)) {
-            $barangayId = (int)$qrMatch[1];
-            $purokLookup = $conn->prepare('SELECT barangay_name FROM barangays WHERE barangay_id=? LIMIT 1');
-            $purokLookup->bind_param('i', $barangayId); $purokLookup->execute();
-            $qrArea = trim((string)($purokLookup->get_result()->fetch_assoc()['barangay_name'] ?? ''));
-        } else {
-            foreach (['ECOCARE-PUROK:', 'ECOCARE-PUROK|'] as $prefix) {
-                if (stripos($qrPayload, $prefix) === 0) {
-                    $qrPayload = trim(substr($qrPayload, strlen($prefix)));
-                    break;
-                }
-            }
-            // Keep compatibility with QR labels that contain the purok name directly.
-            $qrArea = $qrPayload;
+        $qrArea = dashboard_resolve_purok_qr_area($qrPayload);
+        if ($scheduleId < 1 || !isset($gradeOptions[$gradeKey]) ||
+            $totalBins === false || $totalBins < 1 || $totalBins > 500 ||
+            $properBins === false || $properBins < 0 || $properBins > $totalBins ||
+            $qrArea === '' || strlen($qrArea) > 120 || strlen($rawNotes) > 500 || !preg_match('/^[a-f0-9]{64}$/', $requestToken)) {
+            $redirect('Scan a valid purok QR code, choose a grade (A-D), enter valid segregation bin counts, and attach a photo.');
         }
-        if ($scheduleId < 1 || !isset($gradeMap[$gradeKey]) || $points === false || $points < 1 || $points > 1000 ||
-            $qrArea === '' || strlen($qrArea) > 120 || strlen($notes) > 500 ||
-            !preg_match('/^[a-f0-9]{64}$/', $requestToken)) {
-            $redirect('Scan a valid purok QR code (for example, PUROK:100001), choose a grade and point award, and attach a photo.');
+        $points = (int)$gradeOptions[$gradeKey]['points'];
+        $gradeLabel = $gradeOptions[$gradeKey]['label'];
+        $segregationSummary = "Segregation: {$properBins}/{$totalBins} bins sorted";
+        $notes = $rawNotes !== '' ? $segregationSummary . ' · ' . $rawNotes : $segregationSummary;
+        if (strlen($notes) > 500) {
+            $notes = substr($notes, 0, 500);
         }
         $evidence = $_FILES['evidence_photo'] ?? null;
         if (!$evidence || $evidence['error'] !== UPLOAD_ERR_OK || $evidence['size'] > 5 * 1024 * 1024 || !is_uploaded_file($evidence['tmp_name'])) {
@@ -154,31 +122,37 @@ try {
         }
         $evidenceMime = (new finfo(FILEINFO_MIME_TYPE))->file($evidence['tmp_name']);
         $evidenceExtensions = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
-        if (!isset($evidenceExtensions[$evidenceMime])) {
-            $redirect('Photo evidence must be a JPG, PNG, or WEBP image.');
-        }
+        if (!isset($evidenceExtensions[$evidenceMime])) $redirect('Photo evidence must be a JPG, PNG, or WEBP image.');
+
         $conn->begin_transaction(); $transactionStarted = true;
         $scheduleStmt = $conn->prepare('SELECT area_purok,status FROM collection_schedules WHERE schedule_id=? AND collector_id=? FOR UPDATE');
         $scheduleStmt->bind_param('ii', $scheduleId, $uid); $scheduleStmt->execute();
         $schedule = $scheduleStmt->get_result()->fetch_assoc();
-        if (!$schedule || $schedule['status'] !== 'in_progress') throw new RuntimeException('Start this assigned collection with “On my way” before approving it.');
+        if (!$schedule || $schedule['status'] !== 'in_progress') throw new RuntimeException('Start this assigned collection with “On my way” before grading its purok.');
         $area = trim((string)$schedule['area_purok']);
-        if (strcasecmp($qrArea, $area) !== 0) throw new RuntimeException('The scanned QR code does not match the purok assigned to this route.');
+        if (strcasecmp($qrArea, $area) !== 0) throw new RuntimeException('The scanned QR code does not match the selected collection route.');
+
+        $existingGrade = $conn->prepare('SELECT grade_id FROM purok_grades WHERE schedule_id=? LIMIT 1 FOR UPDATE');
+        $existingGrade->bind_param('i', $scheduleId); $existingGrade->execute();
+        if ($existingGrade->get_result()->fetch_assoc()) {
+            $conn->rollback(); $transactionStarted = false;
+            $redirect('This route already has a QR grade in its history.');
+        }
         $duplicate = $conn->prepare('SELECT grade_id FROM purok_grades WHERE request_token=? LIMIT 1 FOR UPDATE');
         $duplicate->bind_param('s', $requestToken); $duplicate->execute();
         if ($duplicate->get_result()->fetch_assoc()) {
             $conn->rollback(); $transactionStarted = false;
-            $redirect('This collection grade was already submitted.');
+            $redirect('This QR grade was already submitted.');
         }
         $residentsStmt = $conn->prepare("SELECT ID FROM users WHERE LOWER(role)='resident' AND LOWER(status)='active' AND LOWER(TRIM(address))=LOWER(TRIM(?)) ORDER BY ID FOR UPDATE");
         $residentsStmt->bind_param('s', $area); $residentsStmt->execute();
         $gradeResidents = $residentsStmt->get_result()->fetch_all(MYSQLI_ASSOC);
-        $gradeLabel = $gradeMap[$gradeKey];
         $residentCount = count($gradeResidents);
-        $gradeInsert = $conn->prepare('INSERT INTO purok_grades (collector_id,area_purok,grade_label,points_per_resident,resident_count,notes,request_token) VALUES (?,?,?,?,?,?,?)');
-        $gradeInsert->bind_param('issiiss', $uid, $area, $gradeLabel, $points, $residentCount, $notes, $requestToken);
+        $gradeInsert = $conn->prepare('INSERT INTO purok_grades (collector_id,schedule_id,area_purok,grade_label,points_per_resident,resident_count,notes,request_token) VALUES (?,?,?,?,?,?,?,?)');
+        $gradeInsert->bind_param('iissiiss', $uid, $scheduleId, $area, $gradeLabel, $points, $residentCount, $notes, $requestToken);
         $gradeInsert->execute();
         $gradeId = (int)$conn->insert_id;
+
         $evidenceDirectory = __DIR__ . '/../uploads/purok-grades';
         if (!is_dir($evidenceDirectory) && !mkdir($evidenceDirectory, 0755, true)) throw new RuntimeException('Could not prepare the evidence upload directory.');
         $evidenceFilename = bin2hex(random_bytes(16)) . '.' . $evidenceExtensions[$evidenceMime];
@@ -187,28 +161,64 @@ try {
         $evidencePath = 'uploads/purok-grades/' . $evidenceFilename;
         $evidenceUpdate = $conn->prepare('UPDATE purok_grades SET photo_path=? WHERE grade_id=?');
         $evidenceUpdate->bind_param('si', $evidencePath, $gradeId); $evidenceUpdate->execute();
+
         $remarks = 'Purok grade ' . $gradeLabel . ' for ' . $area;
         $pointInsert = $conn->prepare('INSERT INTO point_transactions (user_id,purok_grade_id,points_delta,remarks) VALUES (?,?,?,?)');
+        $observationInsert = $conn->prepare("INSERT INTO segregation_observations (collector_id,resident_id,area_purok,location_details,proper_bins,total_bins,notes,photo_path,status) VALUES (?,?,?,?,?,?,?,?,'approved')");
         $notificationInsert = $conn->prepare('INSERT INTO resident_notifications (user_id,collector_id,area_purok,purok_grade_id,notification_type,title,message,event_key) VALUES (?,?,?,?,?,?,?,?)');
         $notificationType = 'purok_grade';
-        $notificationTitle = 'Collection complete: your purok was graded';
-        $notificationMessage = 'Collection for ' . $area . ' is complete. Your purok received grade ' . $gradeLabel . '; you earned ' . $points . ' points.';
+        $notificationTitle = 'Your purok has been graded';
+        $notificationMessage = 'Your purok ' . $area . ' received grade ' . $gradeLabel . ' (' . $properBins . '/' . $totalBins . ' bins sorted). You earned ' . $points . ' points.';
         $eventKey = hash('sha256', 'purok-grade:' . $gradeId);
-
         foreach ($gradeResidents as $gradeResident) {
             $residentId = (int)$gradeResident['ID'];
             $pointInsert->bind_param('iiis', $residentId, $gradeId, $points, $remarks); $pointInsert->execute();
+            $observationInsert->bind_param('iissiiss', $uid, $residentId, $area, $area, $properBins, $totalBins, $notes, $evidencePath);
+            $observationInsert->execute();
             $notificationInsert->bind_param('iisissss', $residentId, $uid, $area, $gradeId, $notificationType, $notificationTitle, $notificationMessage, $eventKey);
             $notificationInsert->execute();
         }
+        $conn->commit(); $transactionStarted = false;
+        $storedEvidenceFile = null;
+        $redirect($gradeLabel . ' recorded for ' . $area . ' (' . $properBins . '/' . $totalBins . ' bins sorted). ' . $residentCount . ' residents each received ' . $points . ' points. Approve the route in My Schedule when finished.');
+    }
+
+    if ($action === 'approve_schedule' && $role === 'collector') {
+        $scheduleId = (int)($_POST['schedule_id'] ?? 0);
+        if ($scheduleId < 1) $redirect('Choose a valid collection route.');
+        $conn->begin_transaction(); $transactionStarted = true;
+        $scheduleStmt = $conn->prepare('SELECT area_purok,status FROM collection_schedules WHERE schedule_id=? AND collector_id=? FOR UPDATE');
+        $scheduleStmt->bind_param('ii', $scheduleId, $uid); $scheduleStmt->execute();
+        $schedule = $scheduleStmt->get_result()->fetch_assoc();
+        if (!$schedule || $schedule['status'] !== 'in_progress') throw new RuntimeException('This route is not ready for approval.');
+        $area = trim((string)$schedule['area_purok']);
+        $gradeStmt = $conn->prepare('SELECT grade_id FROM purok_grades WHERE schedule_id=? AND collector_id=? LIMIT 1 FOR UPDATE');
+        $gradeStmt->bind_param('ii', $scheduleId, $uid); $gradeStmt->execute();
+        if (!$gradeStmt->get_result()->fetch_assoc()) throw new RuntimeException('Scan the purok QR and record its grade in Observations before approving this route.');
+
+        $residentsStmt = $conn->prepare("SELECT ID FROM users WHERE LOWER(role)='resident' AND LOWER(status)='active' AND LOWER(TRIM(address))=LOWER(TRIM(?)) ORDER BY ID FOR UPDATE");
+        $residentsStmt->bind_param('s', $area); $residentsStmt->execute();
+        $recipients = $residentsStmt->get_result()->fetch_all(MYSQLI_ASSOC);
         $complete = $conn->prepare("UPDATE collection_schedules SET status='completed' WHERE schedule_id=? AND collector_id=? AND status='in_progress'");
         $complete->bind_param('ii', $scheduleId, $uid); $complete->execute();
         if ($complete->affected_rows !== 1) throw new RuntimeException('The collection could not be approved. Reload and try again.');
-        $conn->commit(); $transactionStarted = false;
-        $storedEvidenceFile = null;
-        $redirect('Collection approved and ' . $gradeLabel . ' recorded for ' . $area . '. ' . $residentCount . ' residents each received ' . $points . ' points.');
-    }
 
+        if ($recipients) {
+            $gradeId = null;
+            $notificationType = 'schedule_update';
+            $notificationTitle = 'Collection completed';
+            $notificationMessage = 'Collection for ' . $area . ' has been completed.';
+            $eventKey = hash('sha256', 'schedule-completed:' . $scheduleId);
+            $notificationInsert = $conn->prepare('INSERT INTO resident_notifications (user_id,collector_id,area_purok,purok_grade_id,notification_type,title,message,event_key) VALUES (?,?,?,?,?,?,?,?)');
+            foreach ($recipients as $recipient) {
+                $residentId = (int)$recipient['ID'];
+                $notificationInsert->bind_param('iisissss', $residentId, $uid, $area, $gradeId, $notificationType, $notificationTitle, $notificationMessage, $eventKey);
+                $notificationInsert->execute();
+            }
+        }
+        $conn->commit(); $transactionStarted = false;
+        $redirect('Collection approved and completed for ' . $area . '. ' . count($recipients) . ' residents notified.');
+    }
     if ($action === 'send_resident_notification' && $role === 'collector') {
         $area = trim((string)($_POST['area_purok'] ?? ''));
         $type = (string)($_POST['notification_type'] ?? '');
@@ -394,21 +404,90 @@ try {
     }
 
     if ($action === 'create_schedule' && in_array($role, ['official', 'admin'], true)) {
+        $zoneLabel = trim((string)($_POST['zone_label'] ?? ''));
         $area = trim((string)($_POST['area_purok'] ?? ''));
-        $date = (string)($_POST['schedule_date'] ?? '');
+        $startDateRaw = trim((string)($_POST['schedule_date'] ?? ''));
+        $endDateRaw = trim((string)($_POST['end_date'] ?? ''));
+        if ($endDateRaw === '') {
+            $endDateRaw = $startDateRaw;
+        }
         $waste = trim((string)($_POST['waste_type'] ?? ''));
         $collector = (int)($_POST['collector_id'] ?? 0) ?: null;
         $start = (string)($_POST['start_time'] ?? '') ?: null;
         $end = (string)($_POST['end_time'] ?? '') ?: null;
-        if ($area === '' || $waste === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) $redirect('Enter an area, date, and waste type.');
+
+        $startDate = DateTimeImmutable::createFromFormat('!Y-m-d', $startDateRaw);
+        $endDate = DateTimeImmutable::createFromFormat('!Y-m-d', $endDateRaw);
+        $validDates = $startDate && $endDate
+            && $startDate->format('Y-m-d') === $startDateRaw
+            && $endDate->format('Y-m-d') === $endDateRaw;
+
+        if ($waste === '' || !$validDates) {
+            $redirect('Select a zone, valid dates, and waste type.');
+        }
+        if ($endDate < $startDate) {
+            $redirect('End date must be on or after the start date.');
+        }
+        $dayCount = (int)$startDate->diff($endDate)->days + 1;
+        if ($dayCount > 60) {
+            $redirect('Schedule range cannot exceed 60 days at once.');
+        }
+        if ($start !== null && $end !== null && $end <= $start) {
+            $redirect('End time must be after start time.');
+        }
+
+        $targetAreas = [];
+        if ($zoneLabel !== '') {
+            $zonePuroks = dashboard_zone_puroks();
+            $targetAreas = $zonePuroks[$zoneLabel] ?? [];
+            if (!$targetAreas) {
+                $redirect('Choose a valid zone with assigned puroks.');
+            }
+        } elseif ($area !== '') {
+            $targetAreas = [$area];
+        } else {
+            $redirect('Choose a zone to schedule.');
+        }
+
         if ($collector !== null) {
             $checkCollector = $conn->prepare("SELECT ID FROM users WHERE ID=? AND LOWER(role)='collector' AND LOWER(status)='active'");
-            $checkCollector->bind_param('i', $collector); $checkCollector->execute();
-            if (!$checkCollector->get_result()->fetch_assoc()) $redirect('Choose an active collector account.');
+            $checkCollector->bind_param('i', $collector);
+            $checkCollector->execute();
+            if (!$checkCollector->get_result()->fetch_assoc()) {
+                $redirect('Choose an active collector account.');
+            }
         }
+
+        $conn->begin_transaction();
+        $transactionStarted = true;
+        $dupCheck = $conn->prepare("SELECT schedule_id FROM collection_schedules WHERE LOWER(TRIM(area_purok))=LOWER(TRIM(?)) AND schedule_date=? AND LOWER(TRIM(waste_type))=LOWER(TRIM(?)) AND status<>'cancelled' LIMIT 1");
         $stmt = $conn->prepare("INSERT INTO collection_schedules (collector_id, area_purok, schedule_date, start_time, end_time, waste_type) VALUES (?, ?, ?, ?, ?, ?)");
-        $stmt->bind_param('isssss', $collector, $area, $date, $start, $end, $waste); $stmt->execute();
-        $redirect('Collection schedule created.');
+
+        $createdCount = 0;
+        $skippedCount = 0;
+        for ($dayOffset = 0; $dayOffset < $dayCount; $dayOffset++) {
+            $dateStr = $startDate->modify('+' . $dayOffset . ' days')->format('Y-m-d');
+            foreach ($targetAreas as $purokArea) {
+                $dupCheck->bind_param('sss', $purokArea, $dateStr, $waste);
+                $dupCheck->execute();
+                if ($dupCheck->get_result()->fetch_assoc()) {
+                    $skippedCount++;
+                    continue;
+                }
+                $stmt->bind_param('isssss', $collector, $purokArea, $dateStr, $start, $end, $waste);
+                $stmt->execute();
+                $createdCount++;
+            }
+        }
+        $conn->commit();
+        $transactionStarted = false;
+
+        $scopeLabel = $zoneLabel !== '' ? $zoneLabel . ' (' . count($targetAreas) . ' puroks)' : $area;
+        if ($createdCount === 0) {
+            $redirect("No new schedules created; all {$skippedCount} matching slots already exist for {$scopeLabel}.");
+        }
+        $skipNote = $skippedCount > 0 ? " ({$skippedCount} duplicate slots skipped)" : '';
+        $redirect("Created {$createdCount} collection schedule" . ($createdCount === 1 ? '' : 's') . " for {$scopeLabel}{$skipNote}.");
     }
 
     if ($action === 'create_reward' && $role === 'admin') {
@@ -429,7 +508,7 @@ try {
         $redirect($stmt->affected_rows ? 'Reward availability updated.' : 'Reward was not found.');
     }
 
-    if ($action === 'complete_schedule' && $role === 'collector') $redirect('Use On my way to start a route, then approve it with a purok grade when collection is complete.');
+    if ($action === 'complete_schedule' && $role === 'collector') $redirect('Scan and grade the assigned purok in Observations, then approve the route in My Schedule.');
 
     if ($action === 'update_profile') {
         $phone = trim((string)($_POST['phone'] ?? ''));

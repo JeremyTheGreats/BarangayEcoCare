@@ -26,22 +26,52 @@ $stmt = $conn->prepare('SELECT fname,lname,email,phone,address FROM users WHERE 
 $stmt->bind_param('i', $uid);
 $stmt->execute();
 $user = $stmt->get_result()->fetch_assoc() ?: [];
-$stmt = $conn->prepare('SELECT schedule_id,area_purok,schedule_date,start_time,end_time,waste_type,status FROM collection_schedules WHERE collector_id=? ORDER BY schedule_date DESC,start_time DESC');
+$stmt = $conn->prepare('SELECT cs.schedule_id,cs.area_purok,cs.schedule_date,cs.start_time,cs.end_time,cs.waste_type,cs.status,b.barangay_id AS purok_id FROM collection_schedules cs LEFT JOIN barangays b ON LOWER(TRIM(b.barangay_name))=LOWER(TRIM(cs.area_purok)) WHERE cs.collector_id=? ORDER BY cs.schedule_date DESC,cs.start_time DESC');
 $stmt->bind_param('i', $uid);
 $stmt->execute();
 $schedules = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
-$stmt = $conn->prepare('SELECT observation_id,area_purok,location_details,proper_bins,total_bins,status,created_at FROM segregation_observations WHERE collector_id=? ORDER BY created_at DESC LIMIT 30');
+$stmt = $conn->prepare('SELECT pg.grade_id,pg.schedule_id,pg.area_purok,pg.grade_label,pg.points_per_resident,pg.resident_count,pg.notes,pg.photo_path,pg.created_at,b.barangay_id AS qr_id FROM purok_grades pg LEFT JOIN barangays b ON LOWER(TRIM(b.barangay_name))=LOWER(TRIM(pg.area_purok)) WHERE pg.collector_id=? ORDER BY pg.created_at DESC LIMIT 50');
 $stmt->bind_param('i', $uid);
 $stmt->execute();
-$observations = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
-$residents = $conn->query("SELECT ID,fname,lname,address FROM users WHERE LOWER(role)='resident' AND LOWER(status)='active' ORDER BY fname,lname")->fetch_all(MYSQLI_ASSOC);
+$purokGradeHistory = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+$gradedScheduleIds = [];
+$stmt = $conn->prepare('SELECT schedule_id FROM purok_grades WHERE collector_id=? AND schedule_id IS NOT NULL');
+$stmt->bind_param('i', $uid);
+$stmt->execute();
+foreach ($stmt->get_result()->fetch_all(MYSQLI_ASSOC) as $gradeHistory) {
+    $gradedScheduleIds[(int) $gradeHistory['schedule_id']] = true;
+}
+$inProgressSchedules = array_values(array_filter($schedules, static fn($schedule) => $schedule['status'] === 'in_progress'));
 $collectorAreas = array_values(array_unique(array_map(static fn($schedule) => $schedule['area_purok'], array_filter($schedules, static fn($schedule) => $schedule['status'] !== 'cancelled'))));
 $notifyReports = [];
 if ($collectorAreas) {
-    $reportStmt = $conn->prepare("SELECT DISTINCT wr.report_id,wr.category,wr.location_details,u.fname,u.lname,u.address FROM waste_reports wr JOIN users u ON u.ID=wr.user_id JOIN collection_schedules cs ON cs.collector_id=? AND LOWER(TRIM(cs.area_purok))=LOWER(TRIM(u.address)) AND cs.status<>'cancelled' WHERE LOWER(u.role)='resident' AND LOWER(u.status)='active' ORDER BY wr.created_at DESC LIMIT 100");
+    $reportStmt = $conn->prepare("
+        SELECT
+            wr.report_id,
+            wr.category,
+            wr.location_details,
+            wr.created_at,
+            u.fname,
+            u.lname,
+            u.address
+        FROM waste_reports wr
+        JOIN users u ON u.ID = wr.user_id
+        WHERE LOWER(u.role) = 'resident'
+          AND LOWER(u.status) = 'active'
+          AND EXISTS (
+              SELECT 1
+              FROM collection_schedules cs
+              WHERE cs.collector_id = ?
+                AND LOWER(TRIM(cs.area_purok)) = LOWER(TRIM(u.address))
+                AND cs.status <> 'cancelled'
+          )
+        ORDER BY wr.created_at DESC
+        LIMIT 100
+    ");
     $reportStmt->bind_param('i', $uid);
     $reportStmt->execute();
     $notifyReports = $reportStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+    $reportStmt->close();
 }
 $notificationRequestToken = bin2hex(random_bytes(32));
 $open = count(array_filter($schedules, fn($s) => in_array($s['status'], ['scheduled', 'in_progress'], true)));
@@ -115,20 +145,12 @@ $notice = dashboard_notice();
                                         value="<?= (int) $s['schedule_id'] ?>"><button
                                         class="btn btn-primary btn-sm">On my way</button></form>
                                 <?php elseif ($s['status'] === 'in_progress'): ?>
-                                <form class="schedule-approval" action="dashboard-action.php" method="post" enctype="multipart/form-data">
-                                    <?php dashboard_form_token(); ?><input type="hidden" name="action" value="approve_collection">
-                                    <input type="hidden" name="section" value="v1"><input type="hidden" name="schedule_id" value="<?= (int) $s['schedule_id'] ?>">
-                                    <input type="hidden" name="request_token" value="<?= e(bin2hex(random_bytes(32))) ?>">
-                                    <label class="schedule-qr-field"><span>Purok QR</span><input type="text" name="purok_qr_payload" required autocomplete="off" placeholder="Scan QR code, e.g. PUROK:100001"><small>QR ID must match the purok assigned to this collection.</small></label>
-                                    <button class="btn btn-sm" type="button" data-scan-purok-qr>Scan QR</button>
-                                    <select name="grade_label" required aria-label="Purok grade">
-                                        <option value="A">A - Excellent</option><option value="B">B - Good</option><option value="C">C - Needs improvement</option>
-                                    </select>
-                                    <input type="number" name="points_per_resident" min="1" max="1000" value="50" required aria-label="Points per resident">
-                                    <input type="text" name="notes" maxlength="500" placeholder="Optional notes" aria-label="Optional grade notes">
-                                    <label class="schedule-evidence"><span>Photo evidence (required)</span><input type="file" name="evidence_photo" accept="image/jpeg,image/png,image/webp" capture="environment" required></label>
-                                    <button class="btn btn-primary btn-sm">Approve</button>
+                                <?php if (!empty($gradedScheduleIds[(int) $s['schedule_id']])): ?>
+                                <form action="dashboard-action.php" method="post">
+                                    <?php dashboard_form_token(); ?><input type="hidden" name="action" value="approve_schedule"><input type="hidden" name="section" value="v1"><input type="hidden" name="schedule_id" value="<?= (int) $s['schedule_id'] ?>">
+                                    <button class="btn btn-primary btn-sm">Approve collection</button>
                                 </form>
+                                <?php else: ?><a class="btn btn-sm" href="#v2">Grade this purok</a><?php endif; ?>
                                 <?php else: ?><span class="badge <?= $s['status'] === 'completed' ? 'b-done' : 'b-pending' ?>"><?= e(ucfirst($s['status'])) ?></span><?php endif; ?>
                             </li><?php endforeach; endif; ?>
                         </ul>
@@ -136,48 +158,48 @@ $notice = dashboard_notice();
                 </section>
 
                 <section class="view" id="v2">
-                    <h1>Segregation observations</h1>
-                    <p class="sub">Record bin checks for official review. Purok-wide points are awarded when you approve a completed collection in My Schedule.</p>
+                    <h1>Purok QR grading</h1>
+                    <p class="sub">Choose a route that is On my way, scan its purok QR code, attach photo evidence, and record the grade. This replaces resident-by-resident observation entry.</p>
                     <div class="grid g2" style="align-items:start">
                         <form class="card" action="dashboard-action.php" method="post" enctype="multipart/form-data">
-                            <?php dashboard_form_token(); ?>
-                            <input type="hidden" name="action" value="submit_observation">
-                            <input type="hidden" name="section" value="v2">
+                            <?php dashboard_form_token(); ?><input type="hidden" name="action" value="submit_purok_grade"><input type="hidden" name="section" value="v2">
+                            <h2>Grade an assigned purok</h2>
+                            <?php if (!$inProgressSchedules): ?>
+                            <p class="muted">Start a scheduled route with “On my way” before scanning and grading its purok.</p>
+                            <?php else: ?>
                             <label class="field">
-                                <span>Resident</span>
-                                <select name="resident_id" required>
-                                    <option value="">Choose resident</option><?php foreach ($residents as $r): ?>
-                                    <option value="<?= (int) $r['ID'] ?>" data-address="<?= e($r['address'] ?? '') ?>">
-                                        <?= e($r['fname'] . ' ' . $r['lname']) ?>
-                                    </option>
-                                    <?php endforeach; ?>
-                                </select>
-                            </label>
-                            <label class="field">
-                                <span>Purok / area</span>
-                                <input name="area_purok" required placeholder="Selected resident's address" readonly>
-                            </label>
-                            <div class="field-row"><label class="field"><span>Properly sorted bins</span><input
-                                        type="number" name="proper_bins" min="0" required></label><label
-                                    class="field"><span>Total bins checked</span><input type="number" name="total_bins"
-                                        min="1" required></label></div><label class="field"><span>Notes</span><textarea
-                                    name="notes" maxlength="3000"></textarea></label><label class="field"><span>Photo
-                                    evidence (optional, max 5 MB)</span><input type="file" name="photo"
-                                    accept="image/jpeg,image/png,image/webp"></label><button
-                                class="btn btn-primary btn-block">Submit observation</button>
+                                <span>Collection route</span>
+                                    <select name="schedule_id" required data-purok-route-select>
+                                        <option value="">Choose an in-progress route</option>
+                                        <?php foreach ($inProgressSchedules as $route): ?>
+                                        <option value="<?= (int) $route['schedule_id'] ?>" data-area="<?= e($route['area_purok']) ?>" data-purok-id="<?= (int) ($route['purok_id'] ?? 0) ?>"><?= e($route['area_purok']) ?> · <?= e(date('M j, Y', strtotime($route['schedule_date']))) ?></option>
+                                        <?php endforeach; ?>
+                                    </select>
+                        </label>
+                            <label class="field"><span>Purok QR code</span><input type="text" name="purok_qr_payload" required autocomplete="off" placeholder="Scan QR code, e.g. PUROK:100001" data-purok-qr-input><small class="muted">The scanned QR must match the selected collection route.</small></label>
+                            <button class="btn btn-sm" type="button" data-scan-purok-qr>Scan QR code</button>
+                            <?php $gradeOptions = dashboard_purok_grade_options(); ?>
+                            <label class="field"><span>Grade</span><select name="grade_label" required data-purok-grade-select><?php foreach ($gradeOptions as $gradeKey => $gradeInfo): ?><option value="<?= e($gradeKey) ?>" data-points="<?= (int) $gradeInfo['points'] ?>"><?= e($gradeInfo['label'] . ' (' . $gradeInfo['points'] . ' pts)') ?></option><?php endforeach; ?></select></label>
+                            <label class="field"><span>Points per resident</span><input type="number" name="points_per_resident" value="<?= (int) $gradeOptions['A']['points'] ?>" readonly data-purok-grade-points><small class="muted">Fixed automatically from the selected grade (A = 50, B = 40, C = 30, D = 10).</small></label>
+                            <label class="field"><span>Total bins checked (segregation)</span><input type="number" name="total_bins" min="1" max="500" value="1" required data-total-bins></label>
+                            <label class="field"><span>Properly segregated bins</span><input type="number" name="proper_bins" min="0" max="500" value="1" required data-proper-bins><small class="muted">Recorded as verified segregation observations for active residents in this purok.</small></label>
+                            <label class="field"><span>Notes (optional)</span><textarea name="notes" maxlength="500"></textarea></label>
+                            <label class="field"><span>Photo evidence (required, max 5 MB)</span><input type="file" name="evidence_photo" accept="image/jpeg,image/png,image/webp" capture="environment" required></label>
+                            <input type="hidden" name="request_token" value="<?= e(bin2hex(random_bytes(32))) ?>">
+                            <button class="btn btn-primary btn-block">Save grade and award points</button>
+                            <?php endif; ?>
                         </form>
                         <article class="card">
-                            <h2>My recent observations</h2>
-                            <ul class="rows" data-dashboard-filter><?php if (!$observations): ?>
-                                <li><span class="muted">No observations
-                                        submitted yet.</span></li><?php else:
-                                foreach ($observations as $o): ?>
-                                <li data-status="<?= e($o['status']) ?>">
-                                    <div><strong><?= e($o['area_purok']) ?></strong><small><?= (int) $o['proper_bins'] ?>
-                                            of <?= (int) $o['total_bins'] ?> bins properly sorted ·
-                                            <?= e(date('M j, Y', strtotime($o['created_at']))) ?></small></div><span
-                                        class="badge b-pending"><?= e(ucfirst($o['status'])) ?></span>
-                                </li><?php endforeach; endif; ?>
+                            <h2>My QR grading history</h2>
+                            <ul class="rows"><?php if (!$purokGradeHistory): ?>
+                                <li><span class="muted">Your submitted QR grades and evidence will appear here.</span></li>
+                                <?php else: foreach ($purokGradeHistory as $grade): ?>
+                                <li><div><strong><?= e($grade['area_purok']) ?> · <?= e($grade['grade_label']) ?></strong>
+                                    <small><?= e(date('M j, Y g:i A', strtotime($grade['created_at']))) ?> · <?= (int) $grade['resident_count'] ?> residents received <?= (int) $grade['points_per_resident'] ?> points each</small>
+                                    <?php if (!empty($grade['qr_id'])): ?><small>Scanned QR: PUROK:<?= (int) $grade['qr_id'] ?></small><?php endif; ?>
+                                    <?php if ($grade['notes'] !== ''): ?><small><?= e($grade['notes']) ?></small><?php endif; ?>
+                                    <?php if (!empty($grade['photo_path'])): ?><small><a href="../<?= e($grade['photo_path']) ?>" target="_blank" rel="noopener">View photo evidence</a></small><?php endif; ?>
+                                </div></li><?php endforeach; endif; ?>
                             </ul>
                         </article>
                     </div>
@@ -257,13 +279,31 @@ $notice = dashboard_notice();
         <p class="muted" data-qr-message role="status">Starting camera…</p>
     </dialog>
     <script src="vendor/html5-qrcode.min.js"></script>
-    <script src="collector-qr-scan.js?v=2"></script>
+    <script src="collector-qr-scan.js?v=3"></script>
     <script>
-    const residentSelect = document.querySelector('select[name="resident_id"]');
-    const areaInput = document.querySelector('input[name="area_purok"]');
-    residentSelect?.addEventListener('change', () => {
-        areaInput.value = residentSelect.selectedOptions[0]?.dataset.address ?? '';
-    });
+    const gradeSelect = document.querySelector('[data-purok-grade-select]');
+    const gradePointsInput = document.querySelector('[data-purok-grade-points]');
+    const totalBinsInput = document.querySelector('[data-total-bins]');
+    const properBinsInput = document.querySelector('[data-proper-bins]');
+    const syncGradePoints = () => {
+        if (!gradeSelect || !gradePointsInput) return;
+        const selected = gradeSelect.options[gradeSelect.selectedIndex];
+        if (selected?.dataset.points) {
+            gradePointsInput.value = selected.dataset.points;
+        }
+    };
+    const syncBinBounds = () => {
+        if (!totalBinsInput || !properBinsInput) return;
+        const total = Math.max(1, parseInt(totalBinsInput.value || '1', 10));
+        properBinsInput.max = String(total);
+        if (parseInt(properBinsInput.value || '0', 10) > total) {
+            properBinsInput.value = String(total);
+        }
+    };
+    gradeSelect?.addEventListener('change', syncGradePoints);
+    totalBinsInput?.addEventListener('input', syncBinBounds);
+    syncGradePoints();
+    syncBinBounds();
     const notificationType = document.querySelector('#notification-type');
     const notificationReport = document.querySelector('#notification-report');
     const syncReportRequirement = () => {

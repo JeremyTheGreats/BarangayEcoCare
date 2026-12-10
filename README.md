@@ -6,7 +6,7 @@ BarangayEcoCare is a web-based waste reporting and community eco-care system for
 
 - **Resident accounts:** Register with an email and password or use Google/Facebook sign-in. New accounts wait for administrator approval.
 - **Waste reports:** Residents submit a concern, location, description, and optional photo. Officials and administrators update report status and can award points when resolving a report.
-- **Collection schedules:** Officials and administrators create schedules for a purok, choose a waste type, and optionally assign a collector. Collectors start a route with “On my way” and approve it with a purok grade after collection.
+- **Collection schedules:** Officials and administrators create schedules for a purok, choose a waste type, and optionally assign a collector. Collectors start a route with “On my way”, grade it with a QR and photo from the Observations section, then approve it in My Schedule.
 - **Segregation observations:** Collectors record bin checks for an active resident. The area field fills from the resident's saved address. Officials and administrators review observations and can award points when approving them.
 - **Points and rewards:** Residents see their points and transaction history, request available rewards, and track request status. Staff can approve a request or cancel it and refund its points.
 - **Account administration:** Administrators review accounts, assign roles, and activate or deactivate accounts.
@@ -56,7 +56,7 @@ The SQL file contains sample accounts. Their passwords are not documented here; 
 
 ### Updating an existing database
 
-If `ecocare` is already installed, run [`database/migrations/2026_12_purok_grading_notifications.sql`](database/migrations/2026_12_purok_grading_notifications.sql) once, followed by [`database/migrations/2026_12_collector_purok_grade_evidence.sql`](database/migrations/2026_12_collector_purok_grade_evidence.sql), in phpMyAdmin before using grading and notifications. The second migration adds the nullable grade evidence photo path; both migrations leave the `users` table unchanged.
+If `ecocare` is already installed, run [`database/migrations/2026_12_purok_grading_notifications.sql`](database/migrations/2026_12_purok_grading_notifications.sql), then [`database/migrations/2026_12_collector_purok_grade_evidence.sql`](database/migrations/2026_12_collector_purok_grade_evidence.sql), and finally [`database/migrations/2026_12_collector_qr_observation_workflow.sql`](database/migrations/2026_12_collector_qr_observation_workflow.sql), each once, in phpMyAdmin before using the grading workflow. These migrations preserve existing grade history and do not alter the `users` table.
 
 ## Google and Facebook sign-in
 
