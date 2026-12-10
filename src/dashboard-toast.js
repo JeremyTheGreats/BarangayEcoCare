@@ -13,6 +13,7 @@
     toast.dataset.dismissed = "true";
     window.setTimeout(() => {
       toast.hidden = true;
+      toast.remove();
     }, 240);
   }
 
