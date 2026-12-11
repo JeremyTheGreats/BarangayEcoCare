@@ -6,6 +6,7 @@
 
     const csrfToken = container.dataset.csrfToken;
     let lastSnapshot = '';
+    let lastDashboardVersion = null;
     let requestInProgress = false;
 
     const make = (tag, text, className) => {
@@ -123,6 +124,23 @@
         requestInProgress = true;
 
         try {
+            const versionResponse = await fetch('resident-dashboard-version.php', {
+                headers: { Accept: 'application/json' },
+                cache: 'no-store',
+                credentials: 'same-origin',
+            });
+            if (!versionResponse.ok) throw new Error(`Dashboard update check failed (${versionResponse.status}).`);
+
+            const versionData = await versionResponse.json();
+            if (typeof versionData.version !== 'string') {
+                throw new Error('Dashboard update response was invalid.');
+            }
+            if (lastDashboardVersion !== null && versionData.version !== lastDashboardVersion) {
+                window.location.reload();
+                return;
+            }
+            lastDashboardVersion = versionData.version;
+
             const response = await fetch('notifications-feed.php', {
                 headers: { Accept: 'application/json' },
                 cache: 'no-store',
