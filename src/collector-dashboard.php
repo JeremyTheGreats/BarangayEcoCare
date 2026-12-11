@@ -203,50 +203,10 @@ $notice = dashboard_notice();
                             </ul>
                         </article>
                     </div>
-                    <div class="grid g2" style="margin-top:var(--gap);align-items:start">
-                        <form class="card" action="dashboard-action.php" method="post">
-                            <?php dashboard_form_token(); ?><input type="hidden" name="action"
-                                value="send_resident_notification"><input type="hidden" name="section" value="v2"><input
-                                type="hidden" name="request_token" value="<?= e($notificationRequestToken) ?>">
-                            <h2>Notify residents</h2>
-                            <p class="muted">Send a collection message to an assigned purok, or attach a report update
-                                for that report's resident.</p>
-                            <label class="field">
-                                <span>Assigned purok</span>
-                                <select name="area_purok" required>
-                                    <option value="" disabled <?= empty($selectedArea) ? 'selected' : '' ?>>Choose an
-                                        area</option>
-                                    <?php foreach ($puroks as $item): ?>
-                                    <option value="<?= e($item) ?>" <?= ($selectedArea === $item) ? 'selected' : '' ?>>
-                                        <?= e($item) ?>
-                                    </option>
-                                    <?php endforeach; ?>
-                                </select>
-                            </label>
-                            <label class="field"><span>Notification type</span><select id="notification-type"
-                                    name="notification_type" required>
-                                    <option value="collection_arrival">Collection arrival</option>
-                                    <option value="schedule_update">Schedule update</option>
-                                    <option value="report_update">Report update</option>
-                                </select></label>
-                            <label class="field"><span>Related report (sends only to its resident)</span><select
-                                    id="notification-report" name="report_id">
-                                    <option value="">Notify the whole purok</option>
-                                    <?php foreach ($notifyReports as $report): ?>
-                                    <option value="<?= (int) $report['report_id'] ?>">
-                                        <?= e($report['address'] . ' - ' . $report['category'] . ' - ' . $report['fname'] . ' ' . $report['lname']) ?>
-                                    </option><?php endforeach; ?>
-                                </select><small class="muted">A report is required for a report update. Other messages
-                                    can go to the whole purok.</small></label>
-                            <label class="field"><span>Message</span><textarea name="message" maxlength="1000" required
-                                    placeholder="Example: The collection truck has arrived in your area."></textarea></label>
-                            <button class="btn btn-primary btn-block" <?= $collectorAreas ? '' : 'disabled' ?>>Send
-                                notification</button>
-                        </form>
-                    </div>
+                    
                 </section>
                 <section class="view" id="v3">
-                    <h1>My profile</h1>
+                    <h1 style = "padding-bottom: 20px;">My profile</h1>
                     <div class="grid g2">
                         <form class="card" action="dashboard-action.php" method="post">
                             <?php dashboard_form_token(); ?><input type="hidden" name="action"

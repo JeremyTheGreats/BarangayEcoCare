@@ -126,8 +126,8 @@ $purokLeaderboard = dashboard_purok_leaderboard();
                 </section>
 
                 <section class="view" id="v3">
-                    <h1>Collection schedules</h1>
-                    <form class="card grid g3" action="dashboard-action.php" method="post">
+                    <h1 style = "padding-bottom: 20px;">Collection schedules</h1>
+                    <form class="card grid g3" action="dashboard-action.php" method="post" style = "margin-bottom: 20px;">
                         <?php dashboard_form_token(); ?>
                         <input type="hidden" name="action" value="create_schedule">
                         <input type="hidden" name="section" value="v3">
@@ -172,6 +172,7 @@ $purokLeaderboard = dashboard_purok_leaderboard();
                             </select>
                         </label><button class="btn btn-primary">Create schedule</button>
                     </form>
+
                     <article class="card">
                         <ul class="rows" data-dashboard-filter><?php foreach ($schedules as $s): ?>
                                 <li data-status="<?= e($s['status']) ?>"><strong><?= e($s['area_purok']) ?> ·
@@ -181,8 +182,9 @@ $purokLeaderboard = dashboard_purok_leaderboard();
                         </ul>
                     </article>
                 </section>
+
                 <section class="view" id="v4">
-                    <h1>Redemptions</h1>
+                    <h1 style = "padding-bottom: 20px;">Redemptions</h1>
                     <article class="card">
                         <ul class="rows" data-dashboard-filter><?php foreach ($claims as $c): ?>
                                 <li data-status="<?= e($c['status']) ?>">
@@ -203,7 +205,7 @@ $purokLeaderboard = dashboard_purok_leaderboard();
                     </article>
                 </section>
                 <section class="view" id="v5">
-                    <h1>Segregation observations</h1>
+                    <h1 style = "padding-bottom: 20px;">Segregation observations</h1>
                     <article class="card">
                         <ul class="rows" data-dashboard-filter><?php foreach ($observations as $o): ?>
                                 <li data-status="<?= e($o['status']) ?>">
@@ -241,7 +243,7 @@ $purokLeaderboard = dashboard_purok_leaderboard();
                     </article>
                 </section>
                 <section class="view" id="v6">
-                    <h1>My profile</h1>
+                    <h1 style = "padding-bottom: 20px;">My profile</h1>
                     <form class="card" action="dashboard-action.php" method="post">
                         <?php dashboard_form_token(); ?><input type="hidden" name="action" value="update_profile"><input
                             type="hidden" name="section"

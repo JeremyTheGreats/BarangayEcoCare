@@ -1,6 +1,7 @@
 (() => {
     document.querySelectorAll('[data-dashboard-filter]').forEach((list) => {
-        const rows = Array.from(list.children).filter((row) => row.hasAttribute('data-status'));
+        const getRows = () => Array.from(list.children).filter((row) => row.hasAttribute('data-status'));
+        const rows = getRows();
         if (!rows.length) return;
 
         const toolbar = document.createElement('div');
@@ -58,8 +59,9 @@
         const filter = () => {
             const query = search.value.trim().toLocaleLowerCase();
             const selectedStatus = statusSelect.value;
+            const currentRows = getRows();
             let visibleCount = 0;
-            rows.forEach((row) => {
+            currentRows.forEach((row) => {
                 const statusMatches = !selectedStatus || row.dataset.status.toLowerCase() === selectedStatus;
                 const textMatches = !query || row.textContent.toLocaleLowerCase().includes(query);
                 row.hidden = !(statusMatches && textMatches);

@@ -12,7 +12,7 @@ BarangayEcoCare is a web-based waste reporting and community eco-care system for
 - **Account administration:** Administrators review accounts, assign roles, and activate or deactivate accounts.
 - **Staff account creation:** Administrators can create active collector and official accounts with hashed local passwords.
 - **Purok-wide grading:** Collectors scan the purok QR code, submit a grade and photo evidence, and award the same point amount to every active resident whose saved address matches that route. Grade events and resident ledger transactions are stored separately and linked. QR labels use the registered barangay ID format `PUROK:100001` through `PUROK:100015`.
-- **Resident notifications:** Collectors can notify a whole assigned purok about collection arrival or schedule changes, or send a report update to the report's resident. Residents see unread/read alerts for collector messages, purok grades, and point awards.
+- **Resident notifications:** Collectors can notify a whole assigned purok about collection arrival or schedule changes, or send a report update to the report's resident. Residents see unread/read alerts for collector messages, purok grades, and point awards; the resident dashboard checks for new alerts every 10 seconds without reloading.
 - **Community leaderboard:** Dashboards show the five highest performing areas based on approved observations and the share of bins sorted correctly.
 
 ## User roles

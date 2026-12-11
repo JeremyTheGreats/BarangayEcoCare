@@ -91,13 +91,14 @@ if (!$puroks) {
                     <h1>Welcome, <?= e($user['fname'] ?? '') ?></h1>
                     <p class="sub">Your account activity and community services.</p>
                     <article class="card" style="margin-bottom:var(--gap)">
-                        <h2>Notifications<?php if ($unreadNotifications): ?> <span class="badge b-pending"><?= $unreadNotifications ?> unread</span><?php endif; ?></h2>
+                        <h2>Notifications <span class="badge b-pending" data-live-notification-count aria-live="polite" aria-atomic="true" <?= $unreadNotifications ? '' : 'hidden' ?>><?= $unreadNotifications ? $unreadNotifications . ' unread' : '' ?></span></h2>
+                        <div data-live-notifications data-csrf-token="<?= e(dashboard_csrf_token()) ?>">
                         <?php if (!$notifications): ?>
-                            <p class="muted">You don't have any notifications yet. Purok grades, point awards, and collector updates will appear here.</p>
+                            <p class="muted" data-live-empty>You don't have any notifications yet. Purok grades, point awards, and collector updates will appear here.</p>
                         <?php else: ?>
-                            <ul class="rows" data-dashboard-filter>
+                            <ul class="rows" data-dashboard-filter data-live-list>
                                 <?php foreach ($notifications as $notification): ?>
-                                    <li data-status="<?= $notification['read_at'] === null ? 'unread' : 'read' ?>">
+                                    <li data-status="<?= $notification['read_at'] === null ? 'unread' : 'read' ?>" data-notification-id="<?= (int) $notification['notification_id'] ?>">
                                         <div>
                                             <strong><?= e($notification['title']) ?></strong>
                                             <small><?= e($notification['area_purok']) ?> · <?= e(date('M j, Y g:i A', strtotime($notification['created_at']))) ?><?= $notification['report_id'] ? ' · Report #' . (int)$notification['report_id'] : '' ?></small>
@@ -115,6 +116,7 @@ if (!$puroks) {
                                 <?php endforeach; ?>
                             </ul>
                         <?php endif; ?>
+                        </div>
                     </article>
                     <div class="grid g3">
                         <article class="card stat"><small>Available points</small><b><?= number_format($points) ?></b>
@@ -248,19 +250,26 @@ if (!$puroks) {
                                             class="<?= ((int) $tx['points_delta'] >= 0 ? 'plus' : 'orange') ?>"><?= ((int) $tx['points_delta'] > 0 ? '+' : '') ?><?= number_format((int) $tx['points_delta']) ?></b>
                                     </li><?php endforeach; endif; ?>
                         </ul>
-                        <h2>Reward requests</h2>
+                        <h2 style = "margin-top: 50px;">Reward requests</h2>
                         <ul class="rows" data-dashboard-filter><?php if (!$claims): ?>
                                 <li><span class="muted">No reward requests.</span></li>
-                            <?php else:
-                            foreach ($claims as $claim): ?>
+                            <?php else: foreach ($claims as $claim): ?>
                                     <li data-status="<?= e($claim['status']) ?>">
-                                        <div><strong><?= e($claim['reward_name']) ?></strong><small><?= number_format((int) $claim['points_spent']) ?>
-                                                points · <?= e(date('M j, Y', strtotime($claim['claimed_at']))) ?></small></div>
+                                        <div>
+                                            <strong>
+                                                <?= e($claim['reward_name']) ?>
+                                            </strong>
+                                            <small>
+                                                <?= number_format((int) $claim['points_spent']) ?>
+                                                points · <?= e(date('M j, Y', strtotime($claim['claimed_at']))) ?>
+                                            </small>
+                                        </div>
                                         <span class="badge b-pending"><?= e(ucfirst($claim['status'])) ?></span>
                                     </li><?php endforeach; endif; ?>
                         </ul>
                     </article>
                 </section>
+
                 <section class="view" id="v5">
                     <h1>My profile</h1>
                     <div class="grid g2" style="align-items:start">
@@ -292,6 +301,7 @@ if (!$puroks) {
     </div>
     <script src="dashboard-filters.js"></script>
     <script src="dashboard-toast.js"></script>
+    <script src="resident-notifications.js"></script>
 </body>
 
 </html>

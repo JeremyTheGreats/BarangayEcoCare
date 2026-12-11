@@ -257,7 +257,7 @@ $reportStatusTotal = max(1, count($reports));
                 </section>
 
                 <section class="view" id="v3">
-                    <h1>Waste reports</h1>
+                    <h1 style = "padding-bottom: 20px;">Waste reports</h1>
                     <article class="card">
                         <ul class="rows" data-dashboard-filter><?php if (!$reports): ?>
                             <li><span class="muted">No reports submitted.</span></li>
@@ -303,7 +303,7 @@ $reportStatusTotal = max(1, count($reports));
                 </section>
 
                 <section class="view" id="v4">
-                    <h1>Collection schedules</h1>
+                    <h1 style = "padding-bottom: 20px;">Collection schedules</h1>
                     <form class="card grid g3" action="dashboard-action.php" method="post">
                         <?php dashboard_form_token(); ?><input type="hidden" name="action"
                             value="create_schedule"><input type="hidden" name="section" value="v4">
@@ -365,7 +365,7 @@ $reportStatusTotal = max(1, count($reports));
                     </article>
                 </section>
                 <section class="view" id="v5">
-                    <h1>Reward catalog</h1>
+                    <h1 style = "padding-bottom: 20px;">Reward catalog</h1>
                     <form class="card grid g4" action="dashboard-action.php" method="post">
                         <?php dashboard_form_token(); ?><input type="hidden" name="action" value="create_reward"><input
                             type="hidden" name="section" value="v5"><label class="field"><span>Reward name</span><input
@@ -395,7 +395,7 @@ $reportStatusTotal = max(1, count($reports));
                     </article>
                 </section>
                 <section class="view" id="v6">
-                    <h1>Reward redemptions</h1>
+                    <h1 style = "padding-bottom: 20px;">Reward redemptions</h1>
                     <article class="card">
                         <ul class="rows" data-dashboard-filter><?php if (!$claims): ?>
                             <li><span class="muted">No claims.</span></li>
@@ -420,7 +420,7 @@ $reportStatusTotal = max(1, count($reports));
                     </article>
                 </section>
                 <section class="view" id="v7">
-                    <h1>My profile</h1>
+                    <h1 style = "padding-bottom: 20px;">My profile</h1>
                     <div class="grid g2">
                         <form class="card" action="dashboard-action.php" method="post">
                             <?php dashboard_form_token(); ?><input type="hidden" name="action"
