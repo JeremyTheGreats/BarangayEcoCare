@@ -345,7 +345,7 @@ $reportStatusTotal = max(1, count($reports));
                                 <option value="<?= (int) $c['ID'] ?>"><?= e($c['fname'] . ' ' . $c['lname']) ?></option>
                                 <?php endforeach; ?>
                             </select>
-                        </label><button class="btn btn-primary">Create schedule</button>
+                        </label><button class="btn btn-primary" style = "width: 350px; height: 50px; margin-top: 30px;">Create schedule</button>
                     </form>
                     <article class="card" style="margin-top:var(--gap)">
                         <ul class="rows" data-dashboard-filter><?php if (!$schedules): ?>
@@ -364,6 +364,7 @@ $reportStatusTotal = max(1, count($reports));
                         </ul>
                     </article>
                 </section>
+
                 <section class="view" id="v5">
                     <h1 style = "padding-bottom: 20px;">Reward catalog</h1>
                     <form class="card grid g4" action="dashboard-action.php" method="post">
